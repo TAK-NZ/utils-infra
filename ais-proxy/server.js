@@ -47,7 +47,20 @@ const STATIC_IDENTITY_TTL = 90 * 24 * 3600000; // 90 days
 const MAX_RATE_LIMIT_CACHE_SIZE = 10000;
 const RATE_LIMIT_PER_MINUTE = 600;
 const MARINESIA_DEFAULT_POLL_INTERVAL = 60000; // Default 60s, overridden by S3 config or env var
-const VESSEL_CACHE_TTL = 6 * 3600000; // 6 hours - matches Marinesia data retention window
+// How long a vessel stays in the cache after its last update. Configurable with "vesselTtlMinutes" in the
+// S3 config (or the VESSEL_TTL_MINUTES env var); the S3 value wins. Applied whenever the config is (re)loaded.
+const DEFAULT_VESSEL_TTL_MINUTES = 60;
+const MIN_VESSEL_TTL_MINUTES = 5; // the cleanup sweep runs every 5 minutes
+const MAX_VESSEL_TTL_MINUTES = 24 * 60;
+function resolveVesselTtlMs(keys) {
+  const raw = keys?.vesselTtlMinutes ?? process.env.VESSEL_TTL_MINUTES;
+  const minutes = Number(raw);
+  if (raw === undefined || raw === null || raw === '' || !Number.isFinite(minutes) || minutes <= 0) {
+    return DEFAULT_VESSEL_TTL_MINUTES * 60000;
+  }
+  return Math.min(Math.max(minutes, MIN_VESSEL_TTL_MINUTES), MAX_VESSEL_TTL_MINUTES) * 60000;
+}
+let vesselCacheTtlMs = resolveVesselTtlMs(null);
 const MARINESIA_BOUNDING_BOX = {
   lat_min: -48.0, lat_max: -34.0,
   long_min: 166.0, long_max: 179.0
@@ -110,6 +123,15 @@ function sanitizeLogInput(input) {
   return input.replace(/[\r\n\t]/g, ' ').replace(/[\x00-\x1f\x7f-\x9f]/g, '');
 }
 
+// Cache the loaded config and apply the runtime settings it carries
+function setCachedConfig(config) {
+  apiKeyCache.set('keys', { data: config, timestamp: Date.now() });
+  const ttlMs = resolveVesselTtlMs(config);
+  if (ttlMs !== vesselCacheTtlMs) {
+    console.log(`Vessel retention set to ${Math.round(ttlMs / 60000)} minutes`);
+    vesselCacheTtlMs = ttlMs;
+  }
+}
 // Load API keys from S3
 async function loadApiKeys() {
   const cached = apiKeyCache.get('keys');
@@ -118,7 +140,7 @@ async function loadApiKeys() {
   if (!CONFIG_BUCKET) {
     console.warn('CONFIG_BUCKET not set, using public mode');
     const config = { aisstream: {}, users: {}, _publicMode: true };
-    apiKeyCache.set('keys', { data: config, timestamp: Date.now() });
+    setCachedConfig(config);
     return config;
   }
   
@@ -132,12 +154,12 @@ async function loadApiKeys() {
     const body = await response.Body.transformToString();
     const keys = JSON.parse(body);
     
-    apiKeyCache.set('keys', { data: keys, timestamp: Date.now() });
+    setCachedConfig(keys);
     return keys;
   } catch (error) {
     console.error('Failed to load API keys from S3:', sanitizeLogInput(error.message || ''));
     const config = { aisstream: {}, users: {}, _publicMode: true };
-    apiKeyCache.set('keys', { data: config, timestamp: Date.now() });
+    setCachedConfig(config);
     return config;
   }
 }
@@ -424,7 +446,7 @@ function shouldRetryAuthFailed(rec, apiKey, now) {
   if (rec.failedAt && now - rec.failedAt >= authRetryDelayMs(rec.authFailures)) return { retry: true, reason: 'retry delay passed' };
   return { retry: false };
 }
-const PROVIDER_ACTIVITY_TTL = 6 * 3600000; // matches vessel cache retention
+const PROVIDER_ACTIVITY_TTL = 6 * 3600000; // fixed 6 hours so provider comparisons can use windows up to 360 minutes, independent of the vessel retention
 
 // Per-source delivery statistics, used to compare providers. A "source" is an
 // upstream provider id, or "upload" for client-uploaded JSONAIS.
@@ -830,7 +852,7 @@ function processAISMessage(message, source = 'unknown') {
       _fixType: null,
       _valid: null,
       _messageType: null,
-      _nameSource: null, // 'ais' | 'ais-metadata' | 'marinesia' | 'identity-cache' | null
+      _nameSource: null, // 'ais' | 'ais-metadata' | 'openwaters' | 'marinesia' | 'identity-cache' | null
       _providers: [], // sources that have delivered this vessel (provider ids, "upload")
       _lastProvider: null, // source of the most recent accepted update
       _classB: false, // true once any Class B message (18, 19, 24) has been seen for this MMSI
@@ -1077,6 +1099,15 @@ function processAISMessage(message, source = 'unknown') {
 
     vesselCache.set(mmsi, vessel);
     
+    // Enrich from Open Waters /v1/vessels data first; Marinesia only fills what is still missing
+    const openWatersVessel = openWatersCache.get(mmsi);
+    if (openWatersVessel) {
+      applyOpenWatersRecord(vessel, openWatersVessel);
+      recordStaticIdentity(mmsi, {
+        NAME: vessel.NAME, CALLSIGN: vessel.CALLSIGN, TYPE: vessel.TYPE, IMO: vessel.IMO,
+        A: vessel.A, B: vessel.B, C: vessel.C, D: vessel.D
+      }, vessel._nameSource || 'openwaters');
+    }
     // Enrich from Marinesia data if available
     const marinesiaVessel = marinesiaCache.get(mmsi);
     if (marinesiaVessel) {
@@ -1112,7 +1143,7 @@ function processAISMessage(message, source = 'unknown') {
 
 // Clean up old vessels every 5 minutes
 setInterval(() => {
-  const cutoff = new Date(Date.now() - VESSEL_CACHE_TTL);
+  const cutoff = new Date(Date.now() - vesselCacheTtlMs);
   let removed = 0;
   let classA = 0, classB = 0, navigationAids = 0, unknown = 0;
   
@@ -1159,9 +1190,19 @@ setInterval(() => {
 
 
 
+// Optional "maxage" query parameter (minutes): only return vessels updated within that time.
+// It can only shorten the window; vessels older than the retention (vesselTtlMinutes) are gone already.
+function parseMaxAgeMs(value) {
+  const minutes = Number(Array.isArray(value) ? value[0] : value);
+  if (value === undefined || value === '' || !Number.isFinite(minutes) || minutes <= 0) return null;
+  return Math.min(minutes * 60000, vesselCacheTtlMs);
+}
+function isOlderThan(vessel, maxAgeMs) {
+  return maxAgeMs !== null && Date.now() - new Date(vessel.lastUpdate).getTime() > maxAgeMs;
+}
 // AISHub-compatible REST endpoint
 app.get('/ais-proxy/ws.php', async (req, res) => {
-  const { username, latmin, latmax, lonmin, lonmax } = req.query;
+  const { username, latmin, latmax, lonmin, lonmax, maxage } = req.query;
   
   // Validate user API key
   const keyValidation = await validateUserApiKey(username);
@@ -1181,10 +1222,12 @@ app.get('/ais-proxy/ws.php', async (req, res) => {
   const minLon = lonmin ? parseFloat(lonmin) : 166.0;
   const maxLon = lonmax ? parseFloat(lonmax) : 179.0;
 
+  const maxAgeMs = parseMaxAgeMs(maxage);
   const vessels = [];
   for (const vessel of vesselCache.values()) {
     if (vessel.LATITUDE >= minLat && vessel.LATITUDE <= maxLat &&
         vessel.LONGITUDE >= minLon && vessel.LONGITUDE <= maxLon) {
+      if (isOlderThan(vessel, maxAgeMs)) continue;
       
       // Filter out navigation aids from v1 API (AISHub compatibility)
       if (vessel._messageType === 'AidsToNavigationReport') {
@@ -1222,7 +1265,7 @@ app.get('/ais-proxy/ws.php', async (req, res) => {
 
 // Enhanced v2 API endpoint
 app.get('/ais-proxy/v2/vessels', async (req, res) => {
-  const { username, latmin, latmax, lonmin, lonmax, include } = req.query;
+  const { username, latmin, latmax, lonmin, lonmax, include, maxage } = req.query;
   
   // Validate user API key
   const keyValidation = await validateUserApiKey(username);
@@ -1247,6 +1290,7 @@ app.get('/ais-proxy/v2/vessels', async (req, res) => {
   const minLon = lonmin ? parseFloat(lonmin) : 166.0;
   const maxLon = lonmax ? parseFloat(lonmax) : 179.0;
 
+  const maxAgeMs = parseMaxAgeMs(maxage);
   const vessels = [];
   let classA = 0, classB = 0, navigationAids = 0, other = 0;
   let oldestUpdate = new Date();
@@ -1255,6 +1299,7 @@ app.get('/ais-proxy/v2/vessels', async (req, res) => {
   for (const vessel of vesselCache.values()) {
     if (vessel.LATITUDE >= minLat && vessel.LATITUDE <= maxLat &&
         vessel.LONGITUDE >= minLon && vessel.LONGITUDE <= maxLon) {
+      if (isOlderThan(vessel, maxAgeMs)) continue;
       
       const isNavigationAid = vessel._messageType === 'AidsToNavigationReport';
       const isVessel = !isNavigationAid;
@@ -1889,6 +1934,14 @@ app.get('/ais-proxy/v2/health', async (req, res) => {
       },
       // Per-provider delivery, for comparing providers. Window defaults to 60 minutes (?window=minutes, 1-360).
       providerStats: getProviderStatsSummary(Math.min(Math.max(parseInt(req.query.window) || 60, 1), 360) * 60000),
+      vesselTtlMinutes: Math.round(vesselCacheTtlMs / 60000),
+      openWatersVessels: {
+        enabled: openWatersRest.enabled,
+        cachedVessels: openWatersCache.size,
+        lastPoll: openWatersRest.lastPoll ? openWatersRest.lastPoll.toISOString() : null,
+        lastError: openWatersRest.lastError,
+        pollInterval: openWatersRest.pollInterval
+      },
       marinesia: {
         enabled: marinesiaEnabled,
         cachedVessels: marinesiaCache.size,
@@ -1991,7 +2044,7 @@ async function pollMarinesia() {
       const marinesiaTs = v.ts ? new Date(v.ts + 'Z') : new Date();
 
       // Skip vessels with data older than cache TTL
-      if (Date.now() - marinesiaTs.getTime() > VESSEL_CACHE_TTL) continue;
+      if (Date.now() - marinesiaTs.getTime() > vesselCacheTtlMs) continue;
 
       marinesiaCache.set(v.mmsi, {
         name: v.name || '',
@@ -2087,6 +2140,124 @@ async function pollMarinesia() {
   }
 }
 
+// Open Waters vessel enrichment: names and static data from GET /v1/vessels (the same token as the stream).
+// Preferred over Marinesia, which stays as a fallback and as an extra position source.
+const OPENWATERS_REST_URL = 'https://ais.openwaters.io/v1/vessels';
+const OPENWATERS_USER_AGENT = 'tak-nz-ais-proxy/1.4 (https://github.com/TAK-NZ/utils-infra)';
+const OPENWATERS_DEFAULT_REST_POLL_INTERVAL = 60000;
+const OPENWATERS_MIN_REST_POLL_INTERVAL = 30000;
+let openWatersCache = new Map(); // MMSI -> static data from the latest successful poll
+const openWatersRest = { enabled: false, lastPoll: null, lastError: null, pollInterval: OPENWATERS_DEFAULT_REST_POLL_INTERVAL, polling: false };
+// Fill a vessel from an Open Waters record. Fills only missing fields, except that an Open Waters name
+// replaces a name that came from Marinesia. A name the vessel broadcast itself is never replaced.
+// Returns true when the vessel's name changed.
+function applyOpenWatersRecord(vessel, rec) {
+  let nameChanged = false;
+  if (rec.name && (!vessel.NAME || vessel._nameSource === 'marinesia')) {
+    nameChanged = vessel.NAME !== rec.name;
+    vessel.NAME = rec.name;
+    vessel._nameSource = 'openwaters';
+  }
+  if ((vessel.TYPE === null || vessel.TYPE === undefined || vessel.TYPE === 0) && rec.type) vessel.TYPE = rec.type;
+  if (!vessel.IMO && rec.imo) vessel.IMO = rec.imo;
+  if (!vessel.CALLSIGN && rec.callsign) vessel.CALLSIGN = rec.callsign;
+  if (!vessel.DEST && rec.dest) vessel.DEST = rec.dest;
+  if (!vessel.DRAUGHT && rec.draught) vessel.DRAUGHT = rec.draught;
+  if ((vessel.A === null || vessel.A === 0) && rec.a) { vessel.A = rec.a; vessel.B = rec.b; }
+  if ((vessel.C === null || vessel.C === 0) && rec.c) { vessel.C = rec.c; vessel.D = rec.d; }
+  return nameChanged;
+}
+async function pollOpenWaters() {
+  if (openWatersRest.polling) return;
+  openWatersRest.polling = true;
+  try {
+    const keys = await loadApiKeys();
+    const token = getProviderKey(keys, 'openwaters') || process.env.OPENWATERS_API_KEY;
+    if (!token || keys.openwaters?.restEnabled === false) {
+      if (openWatersRest.enabled) {
+        console.log('Open Waters vessel enrichment disabled (no token or restEnabled=false)');
+        openWatersRest.enabled = false;
+        openWatersCache = new Map();
+      }
+      return;
+    }
+    const { lat_min, lat_max, long_min, long_max } = MARINESIA_BOUNDING_BOX;
+    // Only vessels we could still hold matter, so ask for no more than the retention window
+    const window = `${Math.max(1, Math.ceil(vesselCacheTtlMs / 60000))}m`;
+    const params = new URLSearchParams({
+      bbox: `${lat_min},${long_min},${lat_max},${long_max}`,
+      kind: 'vessel,aton',
+      max_age: window,
+      max_age_moving: window
+    });
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 20000);
+    let response;
+    try {
+      response = await fetch(`${OPENWATERS_REST_URL}?${params}`, {
+        signal: controller.signal,
+        headers: { 'Accept': 'application/json', 'User-Agent': OPENWATERS_USER_AGENT, 'Authorization': `Bearer ${token}` }
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
+    if (!response.ok) {
+      openWatersRest.lastError = `HTTP ${response.status}`;
+      console.warn(`Open Waters vessels API returned ${response.status} (token: ...${token.slice(-4)})`);
+      return;
+    }
+    const body = await response.json();
+    const records = new Map();
+    for (const feature of body.features || []) {
+      const p = feature?.properties;
+      if (!p || !p.mmsi || !isValidMMSI(p.mmsi)) continue;
+      records.set(p.mmsi, {
+        name: typeof p.name === 'string' ? p.name.trim() : '',
+        type: p.type || null,
+        imo: p.imo || null,
+        callsign: typeof p.callsign === 'string' ? p.callsign.trim() : '',
+        dest: typeof p.destination === 'string' ? p.destination.trim() : '',
+        draught: p.draught || null,
+        a: p.to_bow || null, b: p.to_stern || null, c: p.to_port || null, d: p.to_starboard || null
+      });
+    }
+    openWatersCache = records;
+    let namesChanged = 0;
+    for (const [mmsi, vessel] of vesselCache) {
+      const rec = records.get(mmsi);
+      if (!rec) continue;
+      if (applyOpenWatersRecord(vessel, rec)) namesChanged++;
+      recordStaticIdentity(mmsi, {
+        NAME: vessel.NAME, CALLSIGN: vessel.CALLSIGN, TYPE: vessel.TYPE, IMO: vessel.IMO,
+        A: vessel.A, B: vessel.B, C: vessel.C, D: vessel.D
+      }, vessel._nameSource || 'openwaters');
+    }
+    openWatersRest.lastPoll = new Date();
+    openWatersRest.lastError = null;
+    if (!openWatersRest.enabled) {
+      openWatersRest.enabled = true;
+      console.log(`Open Waters vessel enrichment enabled (${openWatersRest.pollInterval / 1000}s interval)`);
+    }
+    if (namesChanged > 0 || DEBUG) {
+      console.log(`Open Waters: ${records.size} vessels fetched, ${namesChanged} names set (token: ...${token.slice(-4)})`);
+    }
+  } catch (error) {
+    openWatersRest.lastError = error.name === 'AbortError' ? 'timeout' : sanitizeLogInput(String(error.message || error));
+    console.warn('Open Waters vessels poll failed:', openWatersRest.lastError);
+  } finally {
+    openWatersRest.polling = false;
+  }
+}
+async function startOpenWatersEnrichment() {
+  const keys = await loadApiKeys();
+  const configured = Number(keys.openwaters?.restPollInterval ?? process.env.OPENWATERS_REST_POLL_INTERVAL);
+  openWatersRest.pollInterval = Number.isFinite(configured) && configured > 0
+    ? Math.max(configured, OPENWATERS_MIN_REST_POLL_INTERVAL)
+    : OPENWATERS_DEFAULT_REST_POLL_INTERVAL;
+  await pollOpenWaters();
+  // The poll re-reads the config each time, so adding or removing the token takes effect without a restart
+  setInterval(pollOpenWaters, openWatersRest.pollInterval);
+}
 async function startMarinesiaEnrichment() {
   const keys = await loadApiKeys();
   const apiKey = keys.marinesia?.apiKey || process.env.MARINESIA_API_KEY;
@@ -2115,5 +2286,6 @@ app.listen(PORT, () => {
   if (restored > 0) console.log(`Restored names for ${restored} cached vessels from identity store`);
   reconcileProviders();
   setInterval(reconcileProviders, PROVIDER_RECONCILE_INTERVAL);
+  startOpenWatersEnrichment();
   startMarinesiaEnrichment();
 });

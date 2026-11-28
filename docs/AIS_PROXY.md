@@ -232,12 +232,15 @@ The ais-proxy service loads API keys from S3 for user authentication and AISStre
   },
 
   "aisProviders": ["aisstream", "openwaters"],
+  "vesselTtlMinutes": 60,
   "openwaters": {
     "primary": {
       "key": "your-open-waters-personal-token-here",
       "comment": "Open Waters AIS personal token",
       "enabled": true
-    }
+    },
+    "restEnabled": true,
+    "restPollInterval": 60000
   },
   "users": {
     "primary": {
@@ -272,7 +275,10 @@ The ais-proxy service loads API keys from S3 for user authentication and AISStre
 - **Upstream Providers (`aisProviders`)**: Array of `"aisstream"` and/or `"openwaters"`. Every listed provider is connected at the same time and their data is merged into one vessel set. Default (setting missing) is `["aisstream"]`. The older single value `"aisProvider": "openwaters"` is still read when `aisProviders` is absent. Both providers use the aisstream.io protocol; `openwaters` connects to `wss://ais.openwaters.io/v0/stream` using the token in `openwaters.primary.key` (or `openwaters.backup.key`). The config is cached for up to an hour and checked every 5 minutes, so adding or removing a provider takes effect without a restart (within about an hour).
 - **Merging**: Messages are applied in provider-timestamp order. An older report never overwrites the position of a newer one, whichever provider delivered it.
 - **Class A/B Stability**: Open Waters sends Class B vessels that were relayed through aggregators as Class A `PositionReport` messages with placeholder values (communication state 0, heading 511, navigational status 15). Once any Class B message (18, 19 or 24) has been seen for a vessel, it stays Class B and its navigational status stays empty. The flag is kept in the identity store, so it survives cache expiry. A vessel that is only ever seen through such a feed cannot be identified as Class B and is reported as Class A.
-- **Vessel Names**: Names come from AIS static data first, then the provider's `MetaData.ShipName` (`nameSource: "ais-metadata"`), then Marinesia and the identity store. A name already known is never replaced.
+- **Vessel Names**: Names come from AIS static data first, then the provider's `MetaData.ShipName` (`nameSource: "ais-metadata"`), then Open Waters `/v1/vessels` (`nameSource: "openwaters"`), then Marinesia and the identity store. A name the vessel broadcast itself is never replaced. An Open Waters name replaces a name that came from Marinesia.
+- **Open Waters Static Data**: Every `restPollInterval` ms (default 60000, minimum 30000) the proxy calls `GET https://ais.openwaters.io/v1/vessels` for the NZ box with the same token as the stream (sent as a Bearer header, with a `User-Agent` naming the app). It fills missing name, type, IMO, call sign, destination, draught and dimensions on vessels already in the cache. It never adds vessels or positions. Set `openwaters.restEnabled` to `false` to turn it off. The token needs a 400 sq° area claim, which a personal token has. Status is in `/ais-proxy/v2/health` under `openWatersVessels`.
+- **Marinesia**: Still polled. It adds vessels the streams don't deliver and fills any static field Open Waters left empty.
+- **Vessel Retention (`vesselTtlMinutes`)**: How long a vessel stays in the cache after its last update. Default 60 minutes, allowed 5 to 1440. The `VESSEL_TTL_MINUTES` env var is the fallback when the S3 setting is absent. Marinesia positions older than this are ignored, so lowering it drops Marinesia-only vessels that are not refreshed within the window. Applied when the config reloads (within about an hour); the current value is `vesselTtlMinutes` in `/ais-proxy/v2/health`.
 - **Comparing Providers**: `/ais-proxy/v2/health` returns `providerStats` per source (`aisstream`, `openwaters`, and `upload` for client uploads): messages and messages/minute, unique vessels in the window (`?window=minutes`, default 60, max 360), `exclusiveVessels` (seen by that source only), `namedVessels`, and accepted vs stale position updates. Each vessel in `/ais-proxy/v2/vessels` has `providers` (all sources that delivered it) and `lastProvider`. Stale-update counts include duplicates of the same report from the other provider, so read them as indicative.
 - **Open Waters Limits**: A personal token allows 2 concurrent streams, 50 messages/s per stream and a 400 sq° subscribed area (the NZ box is ~182 sq°). The proxy uses one stream per environment. A rolling ECS deployment briefly runs two tasks, and sharing one token across environments adds to that, so a separate token per environment is safer.
 - **User Keys**: Individual API keys for service users with custom rate limits
@@ -287,7 +293,7 @@ The ais-proxy service loads API keys from S3 for user authentication and AISStre
 - **Data Sources**: 
   - Real-time AIS data from AISStream or Open Waters WebSocket (selected by `aisProviders`, run side by side)
 - **Coverage**: New Zealand waters (configurable bounding box)
-- **Caching**: Vessel data cached in memory with 1-hour expiration
+- **Caching**: Vessel data cached in memory, expiring after `vesselTtlMinutes` (default 60)
 - **Persistence**: Cache persisted to disk for service restarts
 - **Compatibility**: AISHub-compatible API format (vessels only, no navigation aids)
 - **WebSocket**: Maintains persistent connection to AISStream
