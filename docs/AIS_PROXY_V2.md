@@ -23,6 +23,7 @@ Returns vessel data with enhanced information and metadata.
 - `lonmin` (optional) - Minimum longitude (default: 166.0)
 - `lonmax` (optional) - Maximum longitude (default: 179.0)
 - `include` (optional) - What to include: `vessels` (default), `navigation-aids`, or `all`
+- `maxage` (optional) - Only return vessels updated within this many minutes (capped at the proxy's retention, default 60)
 
 **Response:**
 ```json
@@ -143,7 +144,7 @@ The v2 API includes additional fields not available in the AISHub-compatible v1 
 - `messageType` - Type of AIS message received
 - `valid` - Message validity flag
 - `lastUpdate` - When this vessel was last updated in our cache
-- `nameSource` - Source of vessel name: `"ais"` (from AIS static data), `"ais-metadata"` (provider `ShipName` on position reports), `"marinesia"`/`"lookup"` (from external API), `"identity-cache"` (previously learned), or `null` (no name)
+- `nameSource` - Source of vessel name: `"ais"` (from AIS static data), `"ais-metadata"` (provider `ShipName` on position reports), `"openwaters"` (Open Waters `/v1/vessels`), `"marinesia"`/`"lookup"` (from external API), `"identity-cache"` (previously learned), or `null` (no name)
 - `providers` - Sources that have delivered this vessel: `"aisstream"`, `"openwaters"`, `"upload"`
 - `lastProvider` - Source of the most recent accepted update
 - `enrichedData` - Additional data from external lookup (only present when `nameSource` is `"lookup"`)
