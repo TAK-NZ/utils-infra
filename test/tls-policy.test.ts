@@ -8,7 +8,7 @@ import * as cdk from 'aws-cdk-lib';
 import { Template } from 'aws-cdk-lib/assertions';
 import { UtilsInfraStack } from '../lib/utils-infra-stack';
 import { createTestApp, mockCloudFormationImports } from './utils';
-const TLS_POLICY = 'ELBSecurityPolicy-TLS13-1-2-Res-2021-06';
+const TLS_POLICY = 'ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09';
 describe.each(['dev-test', 'prod'] as const)('listener TLS policy (%s)', (environment) => {
   const app: cdk.App = createTestApp();
   mockCloudFormationImports(app);
@@ -22,7 +22,7 @@ describe.each(['dev-test', 'prod'] as const)('listener TLS policy (%s)', (enviro
   test('the stack has its HTTPS listener', () => {
     expect(listeners).toHaveLength(1);
   });
-  test.each(listeners.map(([id]) => [id]))('%s names the TLS 1.2 and 1.3 policy', (id) => {
+  test.each(listeners.map(([id]) => [id]))('%s names the TLS 1.2 and 1.3 policy with hybrid post-quantum key exchange', (id) => {
     const resource = listeners.find(([listenerId]) => listenerId === id)?.[1] as { Properties: { SslPolicy?: string } };
     expect(resource.Properties.SslPolicy).toBe(TLS_POLICY);
   });
