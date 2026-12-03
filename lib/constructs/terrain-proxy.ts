@@ -64,8 +64,8 @@ export class TerrainProxy extends Construct {
     this.fn = new lambda.DockerImageFunction(this, 'Fn', {
       description: 'Terrain proxy: LINZ elevation to TAK terrain tiles (GET /terrain/{z}/{x}/{y}.png)',
       code: this.imageCode(props),
-      // The build workflows and the deploy build for linux/amd64.
-      architecture: lambda.Architecture.X86_64,
+      // Graviton. The build workflows and the deploy build for linux/arm64.
+      architecture: lambda.Architecture.ARM_64,
       memorySize: config.memorySize,
       timeout: Duration.seconds(config.timeoutSeconds),
       reservedConcurrentExecutions: config.reservedConcurrency,
@@ -109,10 +109,10 @@ export class TerrainProxy extends Construct {
       if (!fs.existsSync(path.join(dir, 'Dockerfile'))) {
         throw new Error(`terrain-proxy source path "${dir}" does not hold a Dockerfile`);
       }
-      // Lambda needs x86_64 (the function is x86_64) and a plain Docker v2 manifest. Docker 29 and later add
+      // Lambda needs arm64 (the function is arm64) and a plain Docker v2 manifest. Docker 29 and later add
       // provenance attestations by default, which Lambda rejects: deploy with BUILDX_NO_DEFAULT_ATTESTATIONS=1.
       // The folder's .dockerignore keeps node_modules out of the build context.
-      return lambda.DockerImageCode.fromImageAsset(dir, { platform: ecrAssets.Platform.LINUX_AMD64 });
+      return lambda.DockerImageCode.fromImageAsset(dir, { platform: ecrAssets.Platform.LINUX_ARM64 });
     }
     if (!props.ecrRepositoryName || !props.imageTag) {
       throw new Error('TerrainProxy needs either sourcePath, or ecrRepositoryName and imageTag');

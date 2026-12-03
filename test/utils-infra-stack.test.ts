@@ -36,6 +36,21 @@ describe('UtilsInfraStack', () => {
     template.resourceCountIs('AWS::EFS::AccessPoint', 2); // ais-proxy and tileserver-gl
   });
 
+  it.each(['dev-test', 'prod'])('runs every Fargate task on Graviton (ARM64) in %s', (environment) => {
+    const stack = new UtilsInfraStack(app, 'TestStack', {
+      environment: environment as 'dev-test' | 'prod',
+      envConfig: app.node.tryGetContext(environment),
+      env: { account: '123456789012', region: 'ap-southeast-2' }
+    });
+    const template = Template.fromStack(stack);
+
+    const tasks = Object.values(template.findResources('AWS::ECS::TaskDefinition'));
+    expect(tasks.length).toBeGreaterThan(0);
+    for (const task of tasks) {
+      expect((task as any).Properties.RuntimePlatform.CpuArchitecture).toBe('ARM64');
+    }
+  });
+
   it('creates stack with production configuration', () => {
     const envConfig = app.node.tryGetContext('prod');
     

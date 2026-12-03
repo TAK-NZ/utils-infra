@@ -45,7 +45,7 @@ describe('SarEngine construct', () => {
     const fns = Object.values(template.findResources('AWS::Lambda::Function')) as any[];
     fns.forEach((fn) => {
       expect(fn.Properties.PackageType).toBe('Image');
-      expect(fn.Properties.Architectures).toEqual(['x86_64']);
+      expect(fn.Properties.Architectures).toEqual(['arm64']);
       expect(JSON.stringify(fn.Properties.Code.ImageUri)).toContain('utils-sar-engine-v0.2.0-535ffff');
       expect(JSON.stringify(fn.Properties.Code.ImageUri)).toContain('tak-dev-artifacts');
     });

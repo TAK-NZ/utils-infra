@@ -98,6 +98,7 @@ export class DisplayCloudFront extends Construct {
             functionName:  `${id}-tak-cot-proxy`,
             description:   'Proxies CloudTAK CoT feature endpoints → GeoJSON for display webapp',
             runtime:       lambda.Runtime.NODEJS_20_X,
+            architecture:  lambda.Architecture.ARM_64,
             handler:       'index.handler',
             code:          lambda.Code.fromAsset(
                 path.join(__dirname, '../../display-proxy/lambdas/tak-cot-proxy')
@@ -126,6 +127,7 @@ export class DisplayCloudFront extends Construct {
             functionName:  `${id}-tak-icon-proxy`,
             description:   'Proxies CloudTAK iconset icons → PNG for display webapp',
             runtime:       lambda.Runtime.NODEJS_20_X,
+            architecture:  lambda.Architecture.ARM_64,
             handler:       'index.handler',
             code:          lambda.Code.fromAsset(
                 path.join(__dirname, '../../display-proxy/lambdas/tak-icon-proxy')

@@ -101,7 +101,7 @@ export class SarEngine extends Construct {
     this.httpFn = new lambda.DockerImageFunction(this, 'HttpFn', {
       description: 'SAR engine: terrain-aware travel-time contours (POST /sar/travel-time)',
       code: image(),
-      architecture: lambda.Architecture.X86_64,
+      architecture: lambda.Architecture.ARM_64,
       memorySize: config.memorySize,
       timeout: Duration.seconds(config.timeoutSeconds),
       reservedConcurrentExecutions: config.reservedConcurrency,
@@ -150,7 +150,7 @@ export class SarEngine extends Construct {
     this.refreshFn = new lambda.DockerImageFunction(this, 'RefreshFn', {
       description: 'SAR engine: monthly OpenStreetMap snapshot refresh',
       code: image(['osm_refresh.lambda_handler']),
-      architecture: lambda.Architecture.X86_64,
+      architecture: lambda.Architecture.ARM_64,
       memorySize: 3072,                       // measured working set about 1.6 GB while building
       timeout: Duration.minutes(10),          // measured 73 s including the 405 MB download
       ephemeralStorageSize: Size.mebibytes(2048),    // 405 MB download + 355 MB output, with headroom
@@ -214,11 +214,11 @@ export class SarEngine extends Construct {
       if (!fs.existsSync(path.join(dir, 'Dockerfile.lambda'))) {
         throw new Error(`sarEngineSourcePath "${dir}" does not hold a Dockerfile.lambda: point it at a sar-engine checkout`);
       }
-      // Lambda needs x86_64 (the functions are x86_64) and a plain Docker v2 manifest. Docker 29 and later add
+      // Lambda needs arm64 (the functions are arm64) and a plain Docker v2 manifest. Docker 29 and later add
       // provenance attestations by default, which Lambda rejects: deploy with BUILDX_NO_DEFAULT_ATTESTATIONS=1.
       return (cmd) => lambda.DockerImageCode.fromImageAsset(dir, {
         file: 'Dockerfile.lambda',
-        platform: ecrAssets.Platform.LINUX_AMD64,
+        platform: ecrAssets.Platform.LINUX_ARM64,
         exclude: SAR_ENGINE_ASSET_EXCLUDES,
         ...(cmd ? { cmd } : {}),
       });

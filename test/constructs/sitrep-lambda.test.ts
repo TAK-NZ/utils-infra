@@ -50,6 +50,11 @@ describe('SitRepLambda schedule', () => {
 });
 
 describe('SitRepLambda function', () => {
+  test('runs on Graviton (arm64)', () => {
+    const fns = Object.values(build().findResources('AWS::Lambda::Function')) as any[];
+    const sitrep = fns.find((f) => f.Properties.Environment?.Variables?.MODEL_ID);
+    expect(sitrep.Properties.Architectures).toEqual(['arm64']);
+  });
   test('has a 120 second timeout, enough for slow CloudTAK reads plus the model call', () => {
     const template = build();
     const fns = Object.values(template.findResources('AWS::Lambda::Function')) as any[];
