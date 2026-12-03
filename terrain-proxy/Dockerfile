@@ -1,6 +1,6 @@
 # TAK-NZ terrain-proxy as an AWS Lambda container image, invoked by the Application Load Balancer.
-# The CI build workflows and the CDK deploy build it for linux/amd64. Lambda rejects images with attestation manifests,
-# so build with: docker build --platform linux/amd64 --provenance=false --sbom=false -t terrain-proxy ./terrain-proxy
+# The CI build workflows and the CDK deploy build it for linux/arm64 (Graviton). Lambda rejects images with attestation manifests,
+# so build with: docker build --platform linux/arm64 --provenance=false --sbom=false -t terrain-proxy ./terrain-proxy
 # To run the Express server directly instead (local development), use: node server.js
 FROM public.ecr.aws/lambda/nodejs:24
 

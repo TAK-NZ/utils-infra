@@ -65,7 +65,7 @@ describe('SAR engine image built by the deploy (sarEngineSourcePath)', () => {
     });
     const images = sarImage(outdir);
     expect(images).toHaveLength(1);                       // both functions share one image
-    expect(images[0][1].source.platform).toBe('linux/amd64');
+    expect(images[0][1].source.platform).toBe('linux/arm64');
   });
 
   it('keeps local data, results and git history out of the build context', () => {

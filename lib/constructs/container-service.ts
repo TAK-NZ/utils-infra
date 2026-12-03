@@ -9,6 +9,7 @@ import {
   aws_logs as logs,
   aws_iam as iam,
   aws_efs as efs,
+  aws_ecr_assets as ecrAssets,
   Duration,
   RemovalPolicy,
   Fn,
@@ -131,6 +132,11 @@ export class ContainerService extends Construct {
       family: `TAK-${contextConfig.stackName}-ETL-Utils-${containerName}`,
       cpu: containerConfig.cpu,
       memoryLimitMiB: containerConfig.memory,
+      // Graviton: every image in this stack is built for linux/arm64.
+      runtimePlatform: {
+        cpuArchitecture: ecs.CpuArchitecture.ARM64,
+        operatingSystemFamily: ecs.OperatingSystemFamily.LINUX,
+      },
       taskRole,
       executionRole: taskExecutionRole,
     });
@@ -247,7 +253,9 @@ export class ContainerService extends Construct {
       containerImage = ecs.ContainerImage.fromRegistry(containerImageUri);
     } else {
       // Use local Docker build
-      containerImage = ecs.ContainerImage.fromAsset(`./${containerName}`);
+      containerImage = ecs.ContainerImage.fromAsset(`./${containerName}`, {
+        platform: ecrAssets.Platform.LINUX_ARM64,
+      });
     }
 
     // Add container to task definition

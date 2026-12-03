@@ -170,6 +170,15 @@ Following the TAK-NZ pattern, this stack supports both local Docker builds and p
 - **Production**: Uses pre-built images from ECR with tags
 - **CloudFront**: Optional CDN for tileserver with global performance benefits
 
+### CPU architecture (Graviton)
+
+All ECS Fargate tasks and all Lambda functions except the two Lambda@Edge functions (which only support x86_64) run
+on Graviton (arm64). Every image is built for `linux/arm64`. CI builds them natively on `ubuntu-24.04-arm` runners.
+A local deploy with `usePreBuiltImages=false` from an x86 machine builds the images under QEMU emulation, which
+needs Docker with arm64 support (`docker run --rm --platform linux/arm64 alpine uname -m` should print `aarch64`)
+and is slow for `tileserver-gl`. An image tag in ECR holds one architecture, so changing a container's architecture
+requires bumping its `imageTag` in `cdk.json`.
+
 ## Prerequisites
 
 1. Base infrastructure must be deployed (`base-infra` stack)

@@ -37,7 +37,8 @@ permissions:
 
 jobs:
   build-images:
-    runs-on: ubuntu-latest
+    # Arm runner: the images are built natively for linux/arm64 (Graviton), no QEMU emulation.
+    runs-on: ubuntu-24.04-arm
     environment: demo
     outputs:
       image-tags-json: ${{ steps.build.outputs.image-tags-json }}
@@ -121,7 +122,7 @@ jobs:
               echo "✅ $container image already exists, skipping build"
             else
               echo "🔨 Building $container image"
-              docker build --platform linux/amd64 -t $ECR_REPO_URI:$TAG ./$container
+              docker build --platform linux/arm64 -t $ECR_REPO_URI:$TAG ./$container
               docker push $ECR_REPO_URI:$TAG
               echo "✅ $container image pushed"
             fi
@@ -153,7 +154,7 @@ jobs:
             else
               echo "🔨 Building sar-engine image ($SAR_TAG)"
               # Lambda does not accept images with attestation manifests, hence the two --provenance/--sbom flags.
-              docker build --platform linux/amd64 --provenance=false --sbom=false \
+              docker build --platform linux/arm64 --provenance=false --sbom=false \
                 -f sar-engine/Dockerfile.lambda -t $ECR_REPO_URI:$SAR_TAG ./sar-engine
               docker push $ECR_REPO_URI:$SAR_TAG
               echo "✅ sar-engine image pushed"
@@ -179,7 +180,7 @@ jobs:
             else
               echo "🔨 Building terrain-proxy image ($TERRAIN_TAG)"
               # Lambda does not accept images with attestation manifests, hence the two --provenance/--sbom flags.
-              docker build --platform linux/amd64 --provenance=false --sbom=false \
+              docker build --platform linux/arm64 --provenance=false --sbom=false \
                 -t $ECR_REPO_URI:$TERRAIN_TAG ./terrain-proxy
               docker push $ECR_REPO_URI:$TERRAIN_TAG
               echo "✅ terrain-proxy image pushed"
