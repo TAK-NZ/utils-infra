@@ -70,6 +70,19 @@ describe('SitRepLambda function', () => {
   });
 });
 
+describe('SitRepLambda Bedrock region', () => {
+  test('sets BEDROCK_REGION when bedrockRegion is given', () => {
+    const fns = Object.values(build({ bedrockRegion: 'ap-southeast-2' }).findResources('AWS::Lambda::Function')) as any[];
+    const sitrep = fns.find((f) => f.Properties.Environment?.Variables?.MODEL_ID);
+    expect(sitrep.Properties.Environment.Variables.BEDROCK_REGION).toBe('ap-southeast-2');
+  });
+  test('leaves BEDROCK_REGION unset by default, so the Lambda uses its own region', () => {
+    const fns = Object.values(build().findResources('AWS::Lambda::Function')) as any[];
+    const sitrep = fns.find((f) => f.Properties.Environment?.Variables?.MODEL_ID);
+    expect(sitrep.Properties.Environment.Variables).not.toHaveProperty('BEDROCK_REGION');
+  });
+});
+
 describe('sitrepCronMinute', () => {
   test('anchors to the top of the hour', () => {
     expect(sitrepCronMinute(1)).toBe('0/1');

@@ -349,6 +349,13 @@ clock (:00 and :30 for 30), so the value must be a whole number of minutes that 
 for example 15, 20, 30 or 60; anything else fails at synth time. Each run is one Bedrock call,
 so cost scales with how often it runs: halving the interval doubles the model cost.
 
+#### Bedrock region
+
+`sitrep.bedrockRegion` in `cdk.json` sets the region of the Bedrock runtime call (the Lambda's
+`BEDROCK_REGION`). Both environments use `ap-southeast-2`, so a stack deployed to a region
+without Bedrock, such as Auckland, calls Sydney. The model id prefix (`au.`, `us.`) follows this
+region. Leave it unset to use the Lambda's own region.
+
 #### Volcano alert-level change tracking
 
 A volcano feature is a *current-state* snapshot (level, aviation colour) with
