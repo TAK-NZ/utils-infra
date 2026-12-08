@@ -75,7 +75,7 @@
           }
         },
         "display-proxy": {
-          "enabled": true,
+          "enabled": false,
           "hostname": "display",
           "healthCheckPath": "/health",
           "port": 3000,
@@ -93,7 +93,7 @@
         "usePreBuiltImages": false
       },
       "sitrep": {
-        "enabled": true,
+        "enabled": false,
         "modelId": "anthropic.claude-sonnet-5-5",
         "scheduleIntervalMinutes": 30
       },
@@ -190,7 +190,7 @@
           }
         },
         "display-proxy": {
-          "enabled": true,
+          "enabled": false,
           "hostname": "display",
           "healthCheckPath": "/health",
           "port": 3000,
@@ -208,7 +208,7 @@
         "usePreBuiltImages": true
       },
       "sitrep": {
-        "enabled": true,
+        "enabled": false,
         "modelId": "anthropic.claude-sonnet-5-5",
         "scheduleIntervalMinutes": 30
       },
