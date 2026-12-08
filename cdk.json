@@ -95,6 +95,7 @@
       "sitrep": {
         "enabled": false,
         "modelId": "anthropic.claude-sonnet-5-5",
+        "bedrockRegion": "ap-southeast-2",
         "scheduleIntervalMinutes": 30
       },
       "terrainProxy": {
@@ -210,6 +211,7 @@
       "sitrep": {
         "enabled": false,
         "modelId": "anthropic.claude-sonnet-5-5",
+        "bedrockRegion": "ap-southeast-2",
         "scheduleIntervalMinutes": 30
       },
       "terrainProxy": {

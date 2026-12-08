@@ -51,6 +51,13 @@ export interface SitRepLambdaProps {
     modelId?: string;
 
     /**
+     * Region of the Bedrock runtime to call, e.g. "ap-southeast-2". Needed when the stack
+     * deploys to a region without Bedrock (Auckland). Unset means the Lambda's own region.
+     * The model id prefix is resolved from this region.
+     */
+    bedrockRegion?: string;
+
+    /**
      * Minutes between runs. Must divide 60 evenly (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30 or 60),
      * so that runs land on the clock. Defaults to 30.
      */
@@ -113,6 +120,7 @@ export class SitRepLambda extends Construct {
                 SITREP_KEY: sitrepKey,
                 VOLCANO_STATE_KEY: volcanoStateKey,
                 MODEL_ID: modelId,
+                ...(props.bedrockRegion ? { BEDROCK_REGION: props.bedrockRegion } : {}),
             },
         });
 

@@ -126,6 +126,10 @@ export interface ContextEnvironmentConfig {
      * prefix (us./au./etc). The SitRep Lambda resolves the correct prefix for
      * its own deploy region at runtime, so this works unchanged in any region. */
     modelId?: string;
+    /** Region of the Bedrock runtime the SitRep Lambda calls, e.g. "ap-southeast-2". Set it
+     * when the stack deploys to a region without Bedrock (Auckland has none). Unset means the
+     * Lambda's own region. The model id prefix (us./au./etc) follows this region. */
+    bedrockRegion?: string;
     /** Minutes between SitRep runs. Must divide 60 evenly (1, 2, 3, 4, 5, 6, 10, 12, 15, 20, 30
      * or 60) so runs land on the clock. Defaults to 30. Each run costs one Bedrock call, so a
      * shorter interval costs proportionally more. */
