@@ -9,3 +9,18 @@
 #
 # Example:
 # SomeRetiredResourceAB12CD34  # removed with the retired X path, PR #123
+
+# display-proxy and sitrep disabled in dev-test and prod, PR #160
+AlbdisplayproxyRule07715360  # display-proxy ALB listener rule
+SitRepLambdaFnB43CAB2F  # sitrep Lambda
+SitRepLambdaFnServiceRole7222C801
+SitRepLambdaFnServiceRoleDefaultPolicy6DE9340A
+SitRepLambdaLogGroupAF64F713
+SitRepLambdaScheduleAllowEventRuleTAKDemoUtilsInfraSitRepLambdaFnF1577B936CE04CA0
+SitRepLambdaScheduleB0EB06D6
+displayproxyARecordC578AE83
+displayproxyAaaaRecord7DA617C4
+displayproxyService4DE7D1DD
+displayproxyServiceLogGroup68EC617F
+displayproxyServiceTargetGroupEFAFCD4B
+displayproxyServiceTaskDefinitionFC26DD04
