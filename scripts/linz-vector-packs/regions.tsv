@@ -1,0 +1,26 @@
+# id	label	group	bbox (min_lon,min_lat,max_lon,max_lat)
+#
+# One row per offline pack of the LINZ vector basemap. The region boxes are the same ones
+# offline-maps/generate-regional-mbtiles.py uses for the raster packs, so a region means the
+# same area in both. Boxes overlap each other, and the two island boxes overlap in Cook Strait.
+# That is intended: PMTiles packs copy whole tiles, so a tile in an overlap is identical in
+# both packs. The Chatham Islands are across the antimeridian from the mainland, so they need
+# their own pack: a single box from the mainland to Chatham selects almost nothing.
+north-island	North Island	Islands	172.5,-41.8,178.9,-34.2
+south-island	South Island	Islands	165.5,-47.8,174.6,-40.1
+chatham-islands	Chatham Islands	Islands	-177.5,-44.8,-175.4,-43.2
+northland	Northland	Regions	172.5,-36.5,174.9,-34.2
+auckland	Auckland	Regions	173.7,-37.5,176.1,-35.6
+waikato	Waikato	Regions	174.5,-38.9,176.3,-36.3
+bay-of-plenty	Bay of Plenty	Regions	175.7,-39.0,177.4,-37.2
+gisborne	Gisborne	Regions	177.0,-39.1,178.7,-37.4
+hawkes-bay	Hawke's Bay	Regions	176.0,-40.0,178.2,-38.4
+taranaki	Taranaki	Regions	173.6,-40.0,175.2,-38.6
+manawatu-whanganui	Manawatū-Whanganui	Regions	174.6,-40.9,176.8,-38.2
+wellington	Wellington	Regions	174.5,-41.8,176.4,-40.5
+nelson-tasman	Nelson Tasman	Regions	171.9,-42.5,173.7,-40.1
+marlborough	Marlborough	Regions	172.6,-42.7,174.6,-40.5
+west-coast	West Coast	Regions	167.9,-44.6,172.8,-40.6
+canterbury	Canterbury	Regions	169.7,-45.1,173.7,-41.9
+otago	Otago	Regions	168.0,-46.8,171.3,-43.6
+southland	Southland	Regions	166.3,-47.4,169.4,-44.1

@@ -34,6 +34,38 @@ The workflow automatically uses existing secrets:
 3. **Uploads** to S3:
    - `linz-vector-tiles.pmtiles` → CloudTAK assets bucket (`public/` prefix)
    - `linz-vector-tiles.mbtiles` → BaseInfra artifacts bucket
+4. **Builds offline packs** from the converted archive and uploads them to the CloudTAK assets bucket (`public/` prefix), see [Offline Packs](#offline-packs)
+
+## Offline Packs
+After the national archive is uploaded, the workflow cuts it into one PMTiles pack per island and per region and uploads them next to it as `public/linz-vector-<id>.pmtiles`. They appear in CloudTAK as Hosted Tilesets, and an admin can attach them to the LINZ basemap as offline packs.
+
+| Pack ids | Area |
+|---|---|
+| `north-island`, `south-island` | The two main islands |
+| `chatham-islands` | Across the antimeridian from the mainland, so a pack of its own |
+| `northland`, `auckland`, `waikato`, `bay-of-plenty`, `gisborne`, `hawkes-bay`, `taranaki`, `manawatu-whanganui`, `wellington`, `nelson-tasman`, `marlborough`, `west-coast`, `canterbury`, `otago`, `southland` | The 15 regional packs, the same boxes as `offline-maps/generate-regional-mbtiles.py` |
+
+- The region table is `scripts/linz-vector-packs/regions.tsv`. Every pack covers zoom 0 to 15.
+- Sizes at zoom 15 (as of the Dec 2026 export): North Island 1.4 GB, South Island 1.5 GB, Chatham Islands 5.6 MB, regions 140 MB to 734 MB, about 8.1 GB in total. Each file stays under 2 GiB, which is the largest file the Android app can read back.
+- Packs are cut with `pmtiles extract`, which copies whole tiles. The boxes overlap, and a tile in an overlap is identical in both packs.
+- The packs go in the assets bucket, not the artifacts bucket: they are not inputs to tileserver-gl.
+- Names are flat because the hosted tileset route takes a single path segment.
+- Each object carries the user metadata `source-date` (the date of the LINZ export) and `sha256`.
+- The script builds and uploads one pack at a time and deletes it afterwards, so the runner needs room for the source archive plus the largest pack.
+
+Run it by hand against a local copy of the archive:
+```bash
+# Plan every pack and print its size, writing nothing
+scripts/linz-vector-packs/build-packs.sh --source linz-vector-tiles.pmtiles --dry-run
+
+# Build two packs into ./packs and keep them
+scripts/linz-vector-packs/build-packs.sh --source linz-vector-tiles.pmtiles \
+  --only chatham-islands,wellington --out ./packs --keep
+
+# Build and upload every pack (needs AWS credentials for the account)
+scripts/linz-vector-packs/build-packs.sh --source linz-vector-tiles.pmtiles \
+  --bucket <assets bucket> --source-date 2026-12-01
+```
 
 ## Production Safety
 
