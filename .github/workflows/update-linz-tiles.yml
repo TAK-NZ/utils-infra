@@ -102,6 +102,13 @@ jobs:
             --force-new-deployment
           
           echo "Service updated - new tasks will download fresh tiles from S3"
+      - name: Build and Upload Offline Packs
+        run: |
+          scripts/linz-vector-packs/build-packs.sh \
+            --source linz-vector-tiles.pmtiles \
+            --bucket ${{ steps.stack.outputs.assets-bucket }} \
+            --source-date "$(date -u +%F)" \
+            --pmtiles ./pmtiles
 
   update-prod-tiles:
     runs-on: ubuntu-latest
@@ -210,3 +217,11 @@ jobs:
             --force-new-deployment
           
           echo "Service updated - new tasks will download fresh tiles from S3"
+      - name: Build and Upload Offline Packs
+        if: steps.check.outputs.enabled == 'true'
+        run: |
+          scripts/linz-vector-packs/build-packs.sh \
+            --source linz-vector-tiles.pmtiles \
+            --bucket ${{ steps.stack.outputs.assets-bucket }} \
+            --source-date "$(date -u +%F)" \
+            --pmtiles ./pmtiles
