@@ -8,6 +8,11 @@ Generates large, downloadable offline map files for NZ:
 - `generate-marine-mbtiles.py` — LINZ nautical charts, tiered coverage
   (full EEZ at low zoom, coastal/harbour detail at high zoom), mbtiles format.
   Output → `MapDownloadsBucket`.
+- `make-pmtiles.sh` — converts each regional and marine mbtiles file to PMTiles
+  (`pmtiles/linz-topo-<region>.pmtiles`, `pmtiles/linz-marine-nz.pmtiles` in
+  `MapDownloadsBucket`), the format of CloudTAK's offline map packs. The build
+  instance runs it after each upload. `publish-pmtiles.sh` then copies them to
+  the CloudTAK assets bucket (see "Offline packs for CloudTAK" below).
 - The NZ OMT vector basemap (`scripts/nz-omt-tileset/`, `nz-omt.mbtiles` +
   `nz-omt-buildings.mbtiles`) — the sideloaded ATAK vector basemap (see
   `docs/ATAK_3D_BUILDINGS.md`, Path A). `nz-omt.mbtiles` (no `--heights`) now
@@ -165,6 +170,43 @@ restarting from scratch:
   on any retry is cheap enough that skip-logic would add complexity for no
   real benefit.
 
+## Offline packs for CloudTAK
+
+CloudTAK's offline map packs are PMTiles files in its assets bucket. Each
+regional and marine mbtiles file is converted (`pmtiles convert`, then
+`pmtiles verify`) right after it is uploaded, and the result is stored in
+`MapDownloadsBucket` under `pmtiles/`, not next to the mbtiles files, so TAK
+Team Manager's download list for ATAK users stays as it is. The names put the
+map type first and the region second, like the vector packs
+(`linz-vector-<id>`): `linz-topo-<region-key>.pmtiles` and
+`linz-marine-nz.pmtiles`. `make-pmtiles.sh` skips a file that already exists, so
+a resumed or repeated run does not convert anything twice. It also converts
+mbtiles files from an earlier run: start a build with nothing skipped and the
+existing mbtiles files are only converted, not rebuilt.
+
+Every PMTiles object carries the user metadata `source-date` (the date of the
+mbtiles file), `sha256` and `pack-id`.
+
+The build role has no access to the assets bucket, because that bucket belongs
+to the CloudTAK stack. After the build, publish the files once per environment
+with credentials for that account:
+
+```bash
+# Plan: list what would be copied, change nothing
+./publish-pmtiles.sh --from-bucket <MapDownloadsBucket> --bucket <CloudTAK assets bucket> --dry-run
+# Copy to s3://<assets bucket>/public/ (they then appear as Hosted Tilesets)
+./publish-pmtiles.sh --from-bucket <MapDownloadsBucket> --bucket <CloudTAK assets bucket>
+```
+
+Each file is checked against the sha256 on the source object before it is
+uploaded, and a file already published with the same sha256 is skipped. The
+last step is in CloudTAK: an admin attaches the tilesets to the matching basemap
+as offline packs.
+
+Sizes (Dec 2026 build): the 16 regional files are 7 MB to 646 MB, 4.3 GiB in
+total (about 5% smaller than the mbtiles files), and the marine file is 414 MB
+(29% smaller). PMTiles stores identical tiles once.
+
 ## Safety net: stale instance protection
 
 If `user-data.sh` crashes before reaching its own `shutdown -h now`, the
@@ -202,6 +244,8 @@ checkpoint/resume logic beyond the per-region granularity described above.
 s3://<MapDownloadsBucket>/
   regional/{region-key}-topo.mbtiles   # one per region, 16 files
   marine/nz-marine-charts.mbtiles      # one national file
+  pmtiles/linz-topo-{region-key}.pmtiles  # PMTiles copy of each regional file
+  pmtiles/linz-marine-nz.pmtiles          # PMTiles copy of the marine file
   vector/nz-omt.mbtiles                # vector basemap, flat building outlines + housenumbers
   vector/nz-omt-buildings.mbtiles      # vector basemap, 3D (extruded) buildings
 ```
