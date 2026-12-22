@@ -74,6 +74,7 @@ TILESETS = {
         "land_filter": True,
         "api_key_env": "LINZ_API_KEY",
         "suffix": "topo",
+        "description": "LINZ Topo50 with relief shading",
     },
     "topographic": {
         "name": "LINZ Topographic",
@@ -84,6 +85,22 @@ TILESETS = {
         "land_filter": True,
         "api_key_env": "TILESERVER_API_KEY",
         "suffix": "topographic",
+        "description": "LINZ Topographic",
+    },
+    # Terrain-RGB elevation tiles, the source of hillshade and 3D terrain. Zoom 12 is about 29 m a pixel
+    # in NZ and the source data is 8 m; the LINZ tiles stop adding detail near zoom 13. Ocean tiles come
+    # back as a small flat tile, which PMTiles stores once. Not lossy-compressible: keep PNG
+    "elevation": {
+        "name": "LINZ Elevation",
+        "url": "https://basemaps.linz.govt.nz/v1/tiles/elevation/WebMercatorQuad/{z}/{x}/{y}.{fmt}?api={key}&pipeline=terrain-rgb",
+        "format": "png",
+        "min_zoom": 0,
+        "max_zoom": 12,
+        "land_filter": True,
+        "api_key_env": "LINZ_API_KEY",
+        "suffix": "elevation",
+        "description": "LINZ elevation, Terrain-RGB (mapbox encoding)",
+        "metadata": [("encoding", "mapbox")],
     },
 }
 
@@ -218,7 +235,8 @@ def count_tiles(bbox, min_zoom, max_zoom, use_land_filter=True):
     return total
 
 
-def init_mbtiles(db_path, name, bbox, min_zoom, max_zoom, tile_size, tile_format="webp"):
+def init_mbtiles(db_path, name, bbox, min_zoom, max_zoom, tile_size, tile_format="webp",
+                 description="LINZ Topo50 with relief shading", extra_metadata=()):
     if os.path.exists(db_path):
         os.remove(db_path)
     db = sqlite3.connect(db_path)
@@ -234,9 +252,10 @@ def init_mbtiles(db_path, name, bbox, min_zoom, max_zoom, tile_size, tile_format
         ("minzoom", str(min_zoom)),
         ("maxzoom", str(max_zoom)),
         ("type", "baselayer"),
-        ("description", f"{name} - LINZ Topo50 with relief shading ({tile_size}px)"),
+        ("description", f"{name} - {description} ({tile_size}px)"),
         ("attribution", "LINZ CC BY 4.0"),
         ("version", "1.3"),
+        *extra_metadata,
     ]
     for k, v in metadata:
         db.execute("INSERT OR REPLACE INTO metadata VALUES (?,?)", (k, v))
@@ -252,6 +271,20 @@ def insert_mbtiles(db, z, x, y, data):
     )
 
 
+# A tile that fails for a reason that may pass (a timeout, a 429 or 5xx) is asked for again, this many times
+TILE_RETRIES = 3
+def fetch_tile(url):
+    for attempt in range(TILE_RETRIES + 1):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "mbtiles-generator/1.0"})
+            return urllib.request.urlopen(req, timeout=30).read()
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == TILE_RETRIES:
+                raise
+        except (urllib.error.URLError, OSError):
+            if attempt == TILE_RETRIES:
+                raise
+        time.sleep(2 * (attempt + 1))
 def download_tiles(databases, url_template, api_key, bbox, min_zoom, max_zoom,
                    tile_size, tile_format="webp", label="", use_land_filter=True):
     total_tiles = count_tiles(bbox, min_zoom, max_zoom, False)
@@ -276,8 +309,7 @@ def download_tiles(databases, url_template, api_key, bbox, min_zoom, max_zoom,
 
                 url = url_template.format(z=z, x=x, y=y, fmt=tile_format, key=api_key, size=tile_size)
                 try:
-                    req = urllib.request.Request(url, headers={"User-Agent": "mbtiles-generator/1.0"})
-                    data = urllib.request.urlopen(req, timeout=30).read()
+                    data = fetch_tile(url)
 
                     for fmt, db, insert_fn in databases:
                         insert_fn(db, z, x, y, data)
@@ -329,7 +361,8 @@ def generate_region(region_key, args):
 
     if "mbtiles" in formats:
         path = os.path.join(args.output_dir, f"{region_key}-{suffix}.mbtiles")
-        db = init_mbtiles(path, name, bbox, args.min_zoom, args.max_zoom, args.tile_size, args.tile_format)
+        db = init_mbtiles(path, name, bbox, args.min_zoom, args.max_zoom, args.tile_size, args.tile_format,
+                          args.description, args.extra_metadata)
         databases.append(("mbtiles", db, insert_mbtiles))
         output_files.append(path)
 
@@ -379,6 +412,9 @@ def main():
     parser.add_argument("--output-dir", default=".", help="Output directory (default: current dir)")
     parser.add_argument("--parallel", type=int, default=1, help="Number of parallel downloads (default: 1)")
 
+    parser.add_argument("--strict", action="store_true",
+                        help="Exit with status 1 when any tile could not be downloaded, and delete that region's file "
+                             "(a hole in the elevation data is worse than no file)")
     parser.add_argument("--no-land-filter", dest="use_land_filter", action="store_false",
                         default=True, help="Disable land polygon filtering (download all tiles in bbox)")
     args = parser.parse_args()
@@ -399,6 +435,8 @@ def main():
         args.use_land_filter = ts["land_filter"]
     args.url_template = ts["url"]
     args.tileset_suffix = ts["suffix"]
+    args.description = ts["description"]
+    args.extra_metadata = ts.get("metadata", [])
 
     if args.list_regions:
         print(f"Available regions (z{args.min_zoom}-z{args.max_zoom}):\n")
@@ -460,6 +498,15 @@ def main():
               f"{skipped:>5} skipped  {size_mb:>8.1f} MB  {status}")
         total_size += size_mb
     print(f"  {'TOTAL':25s} {'':>6}                 {total_size:>8.1f} MB")
+    if args.strict:
+        broken = [r[0] for r in results if r[2]]
+        if broken:
+            for key in broken:
+                path = os.path.join(args.output_dir, f"{key}-{args.tileset_suffix}.mbtiles")
+                if os.path.exists(path):
+                    os.remove(path)
+            print(f"FAILED (tiles missing, file deleted): {', '.join(broken)}")
+            sys.exit(1)
 
 
 if __name__ == "__main__":
