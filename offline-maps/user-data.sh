@@ -41,6 +41,12 @@ notify() {
     --subject "$1" --message "$2" || true
 }
 
+# PMTiles copy of a built mbtiles file, in map-downloads under pmtiles/ (see make-pmtiles.sh).
+# Skips when it exists, so it is also safe for an mbtiles file built on an earlier boot or run.
+make_pmtiles() {
+  ./make-pmtiles.sh --bucket "$MAP_DOWNLOADS_BUCKET" --region "$REGION" --workdir "$WORKDIR" \
+    --mbtiles-key "$1" --pmtiles-key "pmtiles/$2" --id "$3" || FAILURES+=("pmtiles-$3")
+}
 # 0. Install self as a systemd unit so this reruns on EVERY boot. Copy from
 # cloud-init's rendered user-data path, not $0.
 SELF_PATH="/var/lib/offline-map-build/run.sh"
@@ -194,6 +200,7 @@ for region in $REGIONS; do
   OUT_KEY="regional/${region}-topo.mbtiles"
   if aws s3api head-object --bucket "$MAP_DOWNLOADS_BUCKET" --key "$OUT_KEY" --region "$REGION" >/dev/null 2>&1; then
     echo "SKIP (already in S3): $region"
+    make_pmtiles "$OUT_KEY" "linz-topo-${region}.pmtiles" "$region"
     continue
   fi
 
@@ -209,6 +216,7 @@ for region in $REGIONS; do
     if aws s3 cp "$OUT_FILE" "s3://${MAP_DOWNLOADS_BUCKET}/${OUT_KEY}" --region "$REGION"; then
       rm -f "$OUT_FILE"  # reclaim disk immediately
       notify "Offline map build progress on $INSTANCE_ID" "Uploaded $OUT_KEY"
+      make_pmtiles "$OUT_KEY" "linz-topo-${region}.pmtiles" "$region"
     else
       FAILURES+=("upload-${region}")
     fi
@@ -226,6 +234,7 @@ else
 MARINE_KEY="marine/nz-marine-charts.mbtiles"
 if aws s3api head-object --bucket "$MAP_DOWNLOADS_BUCKET" --key "$MARINE_KEY" --region "$REGION" >/dev/null 2>&1; then
   echo "SKIP (already in S3): marine charts"
+  make_pmtiles "$MARINE_KEY" "linz-marine-nz.pmtiles" "nz"
 else
   echo "=== Building marine charts ($(date -u)) ==="
   if python3 generate-marine-mbtiles.py --output "$WORKDIR/nz-marine-charts.mbtiles" \
@@ -233,6 +242,7 @@ else
     if aws s3 cp "$WORKDIR/nz-marine-charts.mbtiles" "s3://${MAP_DOWNLOADS_BUCKET}/${MARINE_KEY}" --region "$REGION"; then
       rm -f "$WORKDIR/nz-marine-charts.mbtiles"
       notify "Offline map build progress on $INSTANCE_ID" "Uploaded $MARINE_KEY"
+      make_pmtiles "$MARINE_KEY" "linz-marine-nz.pmtiles" "nz"
     else
       FAILURES+=("upload-marine-charts")
     fi

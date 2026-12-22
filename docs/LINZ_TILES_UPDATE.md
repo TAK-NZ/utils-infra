@@ -67,6 +67,10 @@ scripts/linz-vector-packs/build-packs.sh --source linz-vector-tiles.pmtiles \
   --bucket <assets bucket> --source-date 2026-12-01
 ```
 
+### Raster packs (Topo50 and marine charts)
+
+The LINZ Topo50 raster tiles (one file per region) and the marine charts are built by the annual offline map build in `offline-maps/`, not by this workflow. That build also converts them to PMTiles, and `offline-maps/publish-pmtiles.sh` copies them to the assets bucket as `public/linz-topo-<region>.pmtiles` and `public/linz-marine-nz.pmtiles`. See `offline-maps/README.md`, "Offline packs for CloudTAK".
+
 ## Production Safety
 
 - Production job only runs if:
