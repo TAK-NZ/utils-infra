@@ -220,6 +220,8 @@ South Island boxes with `generate-regional-mbtiles.py --tileset elevation --stri
 - **One file for the whole of NZ.** Every offline basemap uses the same elevation, and at zoom 12 it is small enough
   (see below) that one tap beats pairing each topo region with an elevation region. It is under the 2 GiB the Android app can
   read back.
+- **Size and time** (measured, Dec 2026): 24,349 tiles, 690 MB, about 26 minutes with the two islands downloading at once
+  (about 15 tiles a second). Terrain-RGB PNG hardly compresses, but ocean and other repeated tiles are stored once.
 - **Zoom 0 to 12.** That is about 29 m a pixel in NZ, and MapLibre overzooms beyond it. The source data is 8 m, and the LINZ
   tiles stop adding detail near zoom 13. Zoom 13 would be about four times the size.
 - **A build with a missing tile is not stored** (`--strict`): a hole in the elevation shows as a cliff in the hillshade.
