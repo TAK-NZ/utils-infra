@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
-# Converts one mbtiles file in the map-downloads bucket to PMTiles and stores the result in the
-# same bucket under another key (user-data.sh uses pmtiles/). The mbtiles file stays as it is.
+# Converts one mbtiles file to PMTiles and stores the result in the map-downloads bucket (user-data.sh
+# uses pmtiles/). The mbtiles file is one in the bucket (--mbtiles-key, which stays as it is) or one on
+# disk (--mbtiles-file, for tiles that are built here and are not kept as mbtiles).
 #
 # Skips when the PMTiles object already exists, so a resumed build does no work twice.
 # The object carries three user metadata keys, which publish-pmtiles.sh passes on:
-#   source-date  date (UTC) the mbtiles file was written
+#   source-date  date (UTC) the mbtiles file was written (today, for a file on disk)
 #   sha256       checksum of the PMTiles file, for verifying a download
 #   pack-id      the id of the pack (region key, or "nz" for the marine charts)
 #
@@ -20,6 +21,7 @@ PMTILES_SHA256_X86_64="adda9f979b719416d0c0069f57401a21c32078c46870a94f9bbda95d8
 
 BUCKET=""
 MBTILES_KEY=""
+MBTILES_FILE=""
 PMTILES_KEY=""
 ID=""
 REGION=""
@@ -28,9 +30,10 @@ PMTILES="pmtiles"
 
 usage() {
     cat <<EOF
-Usage: $(basename "$0") --bucket NAME --mbtiles-key KEY --pmtiles-key KEY --id ID [options]
-  --bucket NAME        map-downloads bucket holding the mbtiles file, and receiving the PMTiles file
+Usage: $(basename "$0") --bucket NAME (--mbtiles-key KEY | --mbtiles-file PATH) --pmtiles-key KEY --id ID [options]
+  --bucket NAME        map-downloads bucket receiving the PMTiles file (and holding the mbtiles file, with --mbtiles-key)
   --mbtiles-key KEY    key of the mbtiles file, for example regional/auckland-topo.mbtiles
+  --mbtiles-file PATH  mbtiles file on disk instead. It is deleted after it is converted
   --pmtiles-key KEY    key to write, for example pmtiles/linz-topo-auckland.pmtiles
   --id ID              pack id recorded in the object metadata
   --region REGION      AWS region of the bucket (default: the CLI's own)
@@ -44,6 +47,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --bucket) BUCKET="$2"; shift 2 ;;
         --mbtiles-key) MBTILES_KEY="$2"; shift 2 ;;
+        --mbtiles-file) MBTILES_FILE="$2"; shift 2 ;;
         --pmtiles-key) PMTILES_KEY="$2"; shift 2 ;;
         --id) ID="$2"; shift 2 ;;
         --region) REGION="$2"; shift 2 ;;
@@ -53,9 +57,12 @@ while [[ $# -gt 0 ]]; do
         *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
-for required in BUCKET MBTILES_KEY PMTILES_KEY ID; do
+for required in BUCKET PMTILES_KEY ID; do
     [[ -n "${!required}" ]] || { echo "Missing required option for $required" >&2; usage >&2; exit 2; }
 done
+[[ -n "$MBTILES_KEY" || -n "$MBTILES_FILE" ]] || { echo "Give --mbtiles-key or --mbtiles-file" >&2; usage >&2; exit 2; }
+[[ -z "$MBTILES_KEY" || -z "$MBTILES_FILE" ]] || { echo "Give --mbtiles-key or --mbtiles-file, not both" >&2; exit 2; }
+[[ -z "$MBTILES_FILE" || -f "$MBTILES_FILE" ]] || { echo "No such file: $MBTILES_FILE" >&2; exit 2; }
 [[ "$ID" =~ ^[a-z0-9-]+$ ]] || { echo "--id must be lowercase letters, digits and dashes: $ID" >&2; exit 2; }
 [[ "$PMTILES_KEY" == *.pmtiles ]] || { echo "--pmtiles-key must end in .pmtiles: $PMTILES_KEY" >&2; exit 2; }
 
@@ -64,6 +71,7 @@ AWS_REGION_ARGS=()
 
 if aws s3api head-object --bucket "$BUCKET" --key "$PMTILES_KEY" "${AWS_REGION_ARGS[@]}" >/dev/null 2>&1; then
     echo "SKIP (already in S3): $PMTILES_KEY"
+    [[ -z "$MBTILES_FILE" ]] || rm -f "$MBTILES_FILE"
     exit 0
 fi
 
@@ -73,7 +81,7 @@ if [[ -z "$WORKDIR" ]]; then
     CLEANUP_WORKDIR=1
 fi
 mkdir -p "$WORKDIR"
-SRC="$WORKDIR/convert-src.mbtiles"
+SRC="${MBTILES_FILE:-$WORKDIR/convert-src.mbtiles}"
 OUT="$WORKDIR/convert-out.pmtiles"
 cleanup() {
     rm -f "$SRC" "$OUT"
@@ -99,12 +107,16 @@ if ! command -v "$PMTILES" >/dev/null 2>&1 && [[ ! -x "$PMTILES" ]]; then
     PMTILES="pmtiles"
 fi
 
-SOURCE_DATE="$(aws s3api head-object --bucket "$BUCKET" --key "$MBTILES_KEY" "${AWS_REGION_ARGS[@]}" \
-    --query LastModified --output text | cut -c1-10)"
-[[ "$SOURCE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Cannot read the date of $MBTILES_KEY" >&2; exit 1; }
-
-echo "Converting $MBTILES_KEY to $PMTILES_KEY"
-aws s3 cp "s3://$BUCKET/$MBTILES_KEY" "$SRC" "${AWS_REGION_ARGS[@]}" --only-show-errors
+if [[ -n "$MBTILES_FILE" ]]; then
+    SOURCE_DATE="$(date -u +%F)"
+    echo "Converting $MBTILES_FILE to $PMTILES_KEY"
+else
+    SOURCE_DATE="$(aws s3api head-object --bucket "$BUCKET" --key "$MBTILES_KEY" "${AWS_REGION_ARGS[@]}" \
+        --query LastModified --output text | cut -c1-10)"
+    [[ "$SOURCE_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "Cannot read the date of $MBTILES_KEY" >&2; exit 1; }
+    echo "Converting $MBTILES_KEY to $PMTILES_KEY"
+    aws s3 cp "s3://$BUCKET/$MBTILES_KEY" "$SRC" "${AWS_REGION_ARGS[@]}" --only-show-errors
+fi
 "$PMTILES" convert "$SRC" "$OUT" >/dev/null 2>&1
 "$PMTILES" verify "$OUT" >/dev/null
 rm -f "$SRC"

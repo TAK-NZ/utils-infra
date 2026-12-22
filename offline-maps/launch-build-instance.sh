@@ -62,6 +62,7 @@ AMI_ID=""  # resolved at runtime unless overridden
 SKIP_REGIONAL=false
 SKIP_MARINE=false
 SKIP_VECTOR=false
+SKIP_ELEVATION=false
 
 usage() {
   cat <<'EOF'
@@ -108,6 +109,7 @@ Options:
                           basemap alone a few months after LINZ updates its
                           topographic source data)
   --skip-vector           Skip the NZ OMT vector basemap step
+  --skip-elevation        Skip the elevation (Terrain-RGB) PMTiles step
   --dry-run               Print the resolved run-instances command without
                           executing it
   -h, --help              Show this help
@@ -125,6 +127,7 @@ while [[ $# -gt 0 ]]; do
     --skip-regional) SKIP_REGIONAL=true; shift ;;
     --skip-marine) SKIP_MARINE=true; shift ;;
     --skip-vector) SKIP_VECTOR=true; shift ;;
+    --skip-elevation) SKIP_ELEVATION=true; shift ;;
     --dry-run) DRY_RUN=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage; exit 1 ;;
@@ -174,7 +177,7 @@ do
   fi
 done
 
-echo "  Steps:                         regional=$([[ $SKIP_REGIONAL == true ]] && echo skip || echo run), marine=$([[ $SKIP_MARINE == true ]] && echo skip || echo run), vector=$([[ $SKIP_VECTOR == true ]] && echo skip || echo run)"
+echo "  Steps:                         regional=$([[ $SKIP_REGIONAL == true ]] && echo skip || echo run), marine=$([[ $SKIP_MARINE == true ]] && echo skip || echo run), vector=$([[ $SKIP_VECTOR == true ]] && echo skip || echo run), elevation=$([[ $SKIP_ELEVATION == true ]] && echo skip || echo run)"
 echo "  MapDownloadsBucket:            $MAP_DOWNLOADS_BUCKET"
 echo "  MapBuildInstanceProfileName:   $INSTANCE_PROFILE_NAME"
 echo "  MapBuildNotificationsTopicArn: $NOTIFICATIONS_TOPIC_ARN"
@@ -258,6 +261,7 @@ sed \
   -e "s|__SKIP_REGIONAL__|${SKIP_REGIONAL}|g" \
   -e "s|__SKIP_MARINE__|${SKIP_MARINE}|g" \
   -e "s|__SKIP_VECTOR__|${SKIP_VECTOR}|g" \
+  -e "s|__SKIP_ELEVATION__|${SKIP_ELEVATION}|g" \
   "$USER_DATA_TEMPLATE" > "$RENDERED_USER_DATA"
 
 RUN_ARGS=(

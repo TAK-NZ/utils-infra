@@ -20,10 +20,11 @@ NOTIFICATIONS_TOPIC_ARN="__NOTIFICATIONS_TOPIC_ARN__"
 ENV_CONFIG_BUCKET="__ENV_CONFIG_BUCKET__"
 ARTIFACTS_BUCKET="__ARTIFACTS_BUCKET__"
 BUNDLE_S3_URI="__BUNDLE_S3_URI__"
-# Skip flags: --skip-regional/-marine/-vector.
+# Skip flags: --skip-regional/-marine/-vector/-elevation.
 SKIP_REGIONAL="__SKIP_REGIONAL__"
 SKIP_MARINE="__SKIP_MARINE__"
 SKIP_VECTOR="__SKIP_VECTOR__"
+SKIP_ELEVATION="__SKIP_ELEVATION__"
 ENV_CONFIG_KEY="Utils-Terrain-Proxy-Config.json"
 # felt/tippecanoe fork; built from source (AL2023 dnf lacks it).
 TIPPECANOE_VERSION="2.79.0"
@@ -227,6 +228,14 @@ for region in $REGIONS; do
 done
 fi
 
+# 4b. Elevation (Terrain-RGB) PMTiles for CloudTAK's hillshade and 3D terrain, region by region, stored in
+# map-downloads/pmtiles/ only (see build-elevation.sh). Skips what is already there.
+if [[ "$SKIP_ELEVATION" == "true" ]]; then
+  echo "=== Skipping elevation (--skip-elevation) ==="
+else
+  ./build-elevation.sh --bucket "$MAP_DOWNLOADS_BUCKET" --region "$REGION" --workdir "$WORKDIR/elevation" \
+    || FAILURES+=("elevation")
+fi
 # 5. Marine charts (single national file, no per-region resume).
 if [[ "$SKIP_MARINE" == "true" ]]; then
   echo "=== Skipping marine charts (--skip-marine) ==="
