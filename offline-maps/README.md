@@ -13,9 +13,9 @@ Generates large, downloadable offline map files for NZ:
   `MapDownloadsBucket`), the format of CloudTAK's offline map packs. The build
   instance runs it after each upload. `publish-pmtiles.sh` then copies them to
   the CloudTAK assets bucket (see "Offline packs for CloudTAK" below).
-- `build-elevation.sh` — LINZ elevation (Terrain-RGB) per region as PMTiles, zoom 0 to 12, for CloudTAK's
-  hillshade and 3D terrain (`pmtiles/linz-elevation-<region>.pmtiles`). Run by the build instance
-  after the regional step, or by hand. See "Elevation packs" below.
+- `build-elevation.sh` — LINZ elevation (Terrain-RGB) for the whole of NZ as one PMTiles file, zoom 0 to 12, for
+  CloudTAK's hillshade and 3D terrain (`pmtiles/linz-elevation-nz.pmtiles`). Run by the build instance after the
+  regional step, or by hand. See "Elevation pack" below.
 - The NZ OMT vector basemap (`scripts/nz-omt-tileset/`, `nz-omt.mbtiles` +
   `nz-omt-buildings.mbtiles`) — the sideloaded ATAK vector basemap (see
   `docs/ATAK_3D_BUILDINGS.md`, Path A). `nz-omt.mbtiles` (no `--heights`) now
@@ -210,26 +210,26 @@ Sizes (Dec 2026 build): the 16 regional files are 7 MB to 646 MB, 4.3 GiB in
 total (about 5% smaller than the mbtiles files), and the marine file is 414 MB
 (29% smaller). PMTiles stores identical tiles once.
 
-### Elevation packs
+### Elevation pack
 `build-elevation.sh` downloads the LINZ elevation tiles (`/v1/tiles/elevation/WebMercatorQuad/{z}/{x}/{y}.png?pipeline=terrain-rgb`,
-Terrain-RGB, `mapbox` encoding, the same tiles CloudTAK's elevation basemap uses online) for each region with
-`generate-regional-mbtiles.py --tileset elevation --strict`, converts them with `make-pmtiles.sh` and stores
-`pmtiles/linz-elevation-<region>.pmtiles`. Unlike the topo files, the elevation is never kept as mbtiles: nothing in ATAK
-uses it, and a file in `regional/` would appear in the TAK Team Manager download list.
+Terrain-RGB, `mapbox` encoding, the same tiles CloudTAK's elevation basemap uses online) for the North Island and the
+South Island boxes with `generate-regional-mbtiles.py --tileset elevation --strict`, merges them with `merge-mbtiles.py`
+(the Cook Strait overlap is stored once), converts the result with `make-pmtiles.sh` and stores
+`pmtiles/linz-elevation-nz.pmtiles`. The elevation is never kept as mbtiles: nothing in ATAK uses it, and a file in
+`regional/` would appear in the TAK Team Manager download list.
+- **One file for the whole of NZ.** Every offline basemap uses the same elevation, and at zoom 12 it is small enough
+  (see below) that one tap beats pairing each topo region with an elevation region. It is under the 2 GiB the Android app can
+  read back.
 - **Zoom 0 to 12.** That is about 29 m a pixel in NZ, and MapLibre overzooms beyond it. The source data is 8 m, and the LINZ
   tiles stop adding detail near zoom 13. Zoom 13 would be about four times the size.
-- **Size.** Measured in the Dec 2026 build: the 15 regional packs are 28 to 209 MB and 1.3 GiB in total (about 26,000 tiles;
-  Terrain-RGB PNG hardly compresses, but ocean and other repeated tiles are stored once). With `--parallel 4` the download
-  ran at about 18 tiles a second, so the whole step took about 25 minutes.
-- **A region with a missing tile is not stored** (`--strict`): a hole in the elevation shows as a cliff in the hillshade.
-  Tiles are asked for again up to three times first. The failed region is printed as `FAILED REGION <name>` and the step is
-  reported as failed; run the build again and only that region is built.
-- **No Chatham Islands pack.** LINZ has no elevation there (every tile is the same flat tile), so the Chatham Islands are left
-  out. The two island boxes are left out as for the topo files.
-- By hand: `LINZ_API_KEY=<key> ./build-elevation.sh --bucket <MapDownloadsBucket> --only auckland,wellington`.
-  `--parallel N` downloads N regions at once. Skip it in a build with `launch-build-instance.sh --skip-elevation`.
-- `publish-pmtiles.sh` copies the elevation packs to the assets bucket with the others. In CloudTAK they appear as Hosted
-  Tilesets; attaching them to the elevation basemap needs terrain packs to be supported there, which they are not yet.
+- **A build with a missing tile is not stored** (`--strict`): a hole in the elevation shows as a cliff in the hillshade.
+  Tiles are asked for again up to three times first. The step prints `FAILED <step>` and is reported as failed; run the
+  build again.
+- **No Chatham Islands.** LINZ has no elevation there (every tile is the same flat tile), so they are not in the file.
+- By hand: `LINZ_API_KEY=<key> ./build-elevation.sh --bucket <MapDownloadsBucket>`. Skip it in a build with
+  `launch-build-instance.sh --skip-elevation`.
+- `publish-pmtiles.sh` copies the elevation pack to the assets bucket with the others. In CloudTAK it appears as a Hosted
+  Tileset; attaching it to the elevation basemap needs terrain packs to be supported there, which they are not yet.
 ## Safety net: stale instance protection
 
 If `user-data.sh` crashes before reaching its own `shutdown -h now`, the
@@ -269,7 +269,7 @@ s3://<MapDownloadsBucket>/
   marine/nz-marine-charts.mbtiles      # one national file
   pmtiles/linz-topo-{region-key}.pmtiles  # PMTiles copy of each regional file
   pmtiles/linz-marine-nz.pmtiles          # PMTiles copy of the marine file
-  pmtiles/linz-elevation-{region-key}.pmtiles  # LINZ elevation (Terrain-RGB), zoom 0-12, 15 regions
+  pmtiles/linz-elevation-nz.pmtiles       # LINZ elevation (Terrain-RGB), zoom 0-12, the whole of NZ
   vector/nz-omt.mbtiles                # vector basemap, flat building outlines + housenumbers
   vector/nz-omt-buildings.mbtiles      # vector basemap, 3D (extruded) buildings
 ```

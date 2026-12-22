@@ -228,8 +228,8 @@ for region in $REGIONS; do
 done
 fi
 
-# 4b. Elevation (Terrain-RGB) PMTiles for CloudTAK's hillshade and 3D terrain, region by region, stored in
-# map-downloads/pmtiles/ only (see build-elevation.sh). Skips what is already there.
+# 4b. Elevation (Terrain-RGB) PMTiles for CloudTAK's hillshade and 3D terrain, one file for the whole of NZ,
+# stored in map-downloads/pmtiles/ only (see build-elevation.sh). Skips it when it is already there.
 if [[ "$SKIP_ELEVATION" == "true" ]]; then
   echo "=== Skipping elevation (--skip-elevation) ==="
 else
