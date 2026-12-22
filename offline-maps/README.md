@@ -218,9 +218,9 @@ Terrain-RGB, `mapbox` encoding, the same tiles CloudTAK's elevation basemap uses
 uses it, and a file in `regional/` would appear in the TAK Team Manager download list.
 - **Zoom 0 to 12.** That is about 29 m a pixel in NZ, and MapLibre overzooms beyond it. The source data is 8 m, and the LINZ
   tiles stop adding detail near zoom 13. Zoom 13 would be about four times the size.
-- **Size.** The 15 regional packs are roughly 50 to 420 MB and 2 GB in total (an estimate from sampled tiles: Terrain-RGB
-  PNG does not compress, and ocean tiles are one flat tile that PMTiles stores once). The tile count is about 26,000, which
-  took about 14 tiles a second in a trial, so the whole step is about half an hour.
+- **Size.** Measured in the Dec 2026 build: the 15 regional packs are 28 to 209 MB and 1.3 GiB in total (about 26,000 tiles;
+  Terrain-RGB PNG hardly compresses, but ocean and other repeated tiles are stored once). With `--parallel 4` the download
+  ran at about 18 tiles a second, so the whole step took about 25 minutes.
 - **A region with a missing tile is not stored** (`--strict`): a hole in the elevation shows as a cliff in the hillshade.
   Tiles are asked for again up to three times first. The failed region is printed as `FAILED REGION <name>` and the step is
   reported as failed; run the build again and only that region is built.
