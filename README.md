@@ -67,6 +67,7 @@ Terrain-aware search and rescue planning for New Zealand, as AWS Lambda function
 - **Data**: land cover raster and a monthly-refreshed OpenStreetMap snapshot under `sar-engine/` in the artifacts bucket
 - **Status**: off by default (`sarEngine.enabled` in `cdk.json`)
 - **Documentation**: [SAR Engine](docs/SAR_ENGINE.md); source and method in [`sar-engine/`](sar-engine) (see its `NZ_PORT.md`)
+
 ### display-proxy
 CloudTAK MJPEG display proxy. Opens CloudTAK in a headless Chromium browser and
 streams it as a continuous MJPEG video feed. Designed for digital signage platforms
