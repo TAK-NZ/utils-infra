@@ -10,7 +10,7 @@ This CDK stack deploys containerized utility services to the existing TAK infras
 
 - **Application Load Balancer (ALB)** - Routes traffic to different services based on path
 - **ECS Fargate Services** - Individual container services for each utility
-- **Lambda functions** - `terrain-proxy` and `sar-engine` run as Lambda container images behind the ALB instead of as ECS services
+- **Lambda functions** - `terrain-proxy` and `sar-engine` run as Lambda container images behind the ALB instead of as ECS services. A scheduled `sitrep` Lambda writes the AI-generated SitRep for display-proxy (off by default)
 - **Route53 DNS** - `utils.{domain}` hostname with IPv4/IPv6 support
 - **Security Groups** - Network security for ALB and ECS tasks
 - **Auto Scaling** - Production environment auto-scaling based on CPU/memory
@@ -24,8 +24,9 @@ Weather radar proxy service providing access to real-time radar data from multip
 
 - **Path**: `/weather-radar/*`
 - **Health Check**: `/weather-radar/health`
-- **Parameters**: `?provider=rainviewer|rainbow&layer=precip|precip-global|clouds|radars&api=key&size=256|512&smooth=0|1&snow=0|1&color=0-9|dbz_u8`
+- **Parameters**: `?provider=rainviewer|rainbow&layer=precip|precip-global|clouds|radars&api=key&size=256|512&smooth=0|1&snow=0|1&color=0-9|dbz_u8&forecast=0-240&coverage=0|1&snapshot=<epoch>&use_precip_type=0|1` (`forecast`, `coverage`, `snapshot` and `use_precip_type` are Rainbow.ai only)
 - **Providers**: RainViewer (free), Rainbow.ai (API key required)
+- **Snapshot endpoint**: `GET /weather-radar/snapshot?layer=<layer>&api=key` returns the Rainbow.ai snapshot the proxy would serve
 - **Color Schemes**: Rainbow.ai's native palette codes (`0`-`9`, `dbz_u8`), see [doc.rainbow.ai/tile_colors](https://doc.rainbow.ai/tile_colors/); ignored by RainViewer
 - **Documentation**: [Weather Proxy API](docs/WEATHER_PROXY.md)
 
@@ -39,15 +40,6 @@ AISHub-compatible proxy service providing access to real-time AIS vessel data fr
 - **Upload Format**: jsonais (compatible with aprs.fi)
 - **Documentation**: [AIS Proxy API](docs/AIS_PROXY.md)
 
-### power-outages
-NZ power outage data aggregator that scrapes Electricity Distribution Board (EDB) websites and provides standardized JSON format for TAK integration.
-
-- **Path**: `/power-outages/*`
-- **Health Check**: `/power-outages/health`
-- **Data Sources**: Orion Group, PowerCo, Wellington Electricity
-- **Features**: Real-time outage tracking, filtering by utility/region/severity, city-level aggregation
-- **Documentation**: [Power Outages API](docs/POWER_OUTAGES.md)
-
 ### tileserver-gl
 MapTiler TileServer GL providing vector and raster tile services for New Zealand topographic maps with API key authentication.
 
@@ -56,7 +48,7 @@ MapTiler TileServer GL providing vector and raster tile services for New Zealand
 - **Authentication**: API key required for `/styles/*` paths via `?api=your-key` parameter
 - **Documentation**: [TileServer GL API](docs/TILESERVER_GL.md)
 - **CloudFront CDN**: [CloudFront Setup](docs/CLOUDFRONT.md) with edge authentication
-- **API Keys**: Managed via CDK context or fallback defaults
+- **API Keys**: Managed via the `apiKeys` CDK context (or the `TILESERVER_API_KEYS` GitHub secret). With none set, the key list is empty and every `/styles/*` request is rejected
 
 ### terrain-proxy
 TAK terrain tile proxy that converts LINZ NZ elevation data into TAK-compatible terrain-RGB tiles for 3D rendering, line-of-sight analysis, and elevation profiles. Runs as an AWS Lambda function (container image) behind the ALB, with CloudFront caching tiles in front of it.
@@ -74,54 +66,29 @@ Terrain-aware search and rescue planning for New Zealand, as AWS Lambda function
 - **Path**: `/sar/*` (`POST /sar/travel-time`, `POST /sar/tarr`, `GET /sar/health`)
 - **Authentication**: `x-api-key` header, keys in the config bucket (`Utils-SAR-Engine-Api-Keys.json`)
 - **Data**: land cover raster and a monthly-refreshed OpenStreetMap snapshot under `sar-engine/` in the artifacts bucket
-- **Status**: off by default (`sarEngine.enabled` in `cdk.json`)
+- **Status**: enabled in both `dev-test` and `prod` (`sarEngine.enabled` in `cdk.json`)
 - **Documentation**: [SAR Engine](docs/SAR_ENGINE.md); source and method in [`sar-engine/`](sar-engine) (see its `NZ_PORT.md`)
-### display-proxy
-CloudTAK MJPEG display proxy. Opens CloudTAK in a headless Chromium browser and
-streams it as a continuous MJPEG video feed. Designed for digital signage platforms
-(AbleSign, Fire TV sticks, wall-mounted displays) that cannot render the CloudTAK
-web application directly.
 
-The browser stays open permanently — CDP screencast pushes JPEG frames only when
-the page content changes, so bandwidth is near-zero when the map is static and
-briefly higher when icons or data update.
+### display-proxy
+Web-based Common Operational Picture (COP) display for digital signage (AbleSign, Fire TV sticks, wall-mounted displays) and any modern browser. A MapLibre GL single-page app shows live aircraft, vessels and contacts from CloudTAK, plus an optional AI-generated SitRep panel. The server proxies the CloudTAK APIs with a server-held token, so viewers never see it.
+
+Off by default (`enabled: false` for `display-proxy` in `cdk.json`).
 
 - **Hostname**: `display.{domain}` (e.g. `display.example.com`)
 - **Health Check**: `/health`
-- **Stream**: `GET /stream?key=<token>` — raw MJPEG stream (`<img src="...">` or AbleSign image URL)
-- **View**: `GET /view?key=<token>` — full-screen HTML wrapper (for browsers / AbleSign web page mode)
-- **Auth**: Local access key in `?key=` query parameter, validated against `access_keys` in S3 config
-- **S3 Config**: `Utils-Display-Proxy-Config.json` — see `display-proxy/Utils-Display-Proxy-Config.sample.json`
+- **View**: `https://display.{domain}/?key=<access key>`
+- **API**: `/api/config`, `/api/cot/contacts`, `/api/cot/:layerId`, `/api/icons/*`, `/api/sprite/:id/*`, `/api/sitrep`
+- **Auth**: Local access key in the `?key=` query parameter, validated against `access_keys` in the S3 config
+- **S3 Config**: `Utils-Display-Proxy-Config.json` in the config bucket, see `display-proxy/Utils-Display-Proxy-Config.sample.json`
+- **Documentation**: [display-proxy/README.md](display-proxy/README.md) (config keys, layers, filters, URL parameters, SitRep)
 
-**S3 config format:**
-```json
-{
-    "cloudtak_url":        "https://map.example.com",
-    "cloudtak_token":      "etl.<jwt>",
-    "display_url_params":  "/",
-    "viewport_width":      1920,
-    "viewport_height":     1080,
-    "jpeg_quality":        80,
-    "initial_wait_ms":     15000,
-    "access_keys":         ["<your-random-token>"]
-}
-```
+> **Note:** The config file contains a real CloudTAK API token. Upload it directly to S3 and do not commit it to git (`Utils-Display-Proxy-Config.json` is in `.gitignore`).
 
-> **Note:** The config file contains a real CloudTAK API token. Upload it directly to S3 — do not commit it to git (`Utils-Display-Proxy-Config.json` is in `.gitignore`).
-
-**Upload config to S3:**
 ```bash
 aws s3 cp display-proxy/Utils-Display-Proxy-Config.json \
     s3://<config-bucket>/Utils-Display-Proxy-Config.json \
     --profile <aws-profile> --region <aws-region>
 ```
-
-**Use in AbleSign or Fire TV:**
-```
-https://display.example.com/view?key=<your-random-token>
-```
-
-
 
 ## Configuration
 
@@ -129,38 +96,28 @@ Environment-specific configuration is managed in `cdk.json`:
 
 ```json
 {
-  "dev-test": {
-    "stackName": "Dev",
-    "utilsHostname": "utils",
-    "containers": {
-      "weather-proxy": {
-        "enabled": true,
-        "path": "/weather-radar",
-        "port": 3000,
-        "priority": 1
-      },
-      "ais-proxy": {
-        "enabled": true,
-        "path": "/ais-proxy",
-        "port": 3000,
-        "priority": 2
-      },
-      "power-outages": {
-        "enabled": true,
-        "path": "/power-outages",
-        "port": 3000,
-        "priority": 3
-      },
-      "tileserver-gl": {
-        "enabled": true,
-        "hostname": "tiles",
-        "port": 8080,
-        "priority": 4
+  "context": {
+    "dev-test": {
+      "stackName": "Dev",
+      "utilsHostname": "utils",
+      "containers": {
+        "weather-proxy": {
+          "enabled": true,
+          "path": "/weather-radar",
+          "healthCheckPath": "/weather-radar/health",
+          "port": 3000,
+          "cpu": 256,
+          "memory": 512,
+          "priority": 1,
+          "imageTag": "v1.4.1"
+        }
       }
     }
   }
 }
 ```
+
+The same file holds the other containers (`ais-proxy`, `tileserver-gl`, `display-proxy`), the Lambda services (`terrainProxy`, `sarEngine`, `sitrep`), `cloudfront`, `docker.usePreBuiltImages` and the autoscaling settings. Each container's `imageTag` is the tag CI builds and the prod deploy pulls.
 
 ## Deployment Strategy
 
@@ -182,7 +139,7 @@ requires bumping its `imageTag` in `cdk.json`.
 ## Prerequisites
 
 1. Base infrastructure must be deployed (`base-infra` stack)
-2. Node.js and AWS CDK installed
+2. Node.js 24 (see `.nvmrc`) and AWS CDK installed
 3. AWS credentials configured
 4. API keys configured via CDK context (see [API Keys Setup](#api-keys-setup))
 
@@ -282,8 +239,8 @@ Set `TILESERVER_API_KEYS` secret in GitHub repository settings:
 ["your-key-1","your-key-2"]
 ```
 
-### Option 3: Default Keys
-If no context is provided, the system uses built-in fallback keys for development/testing purposes. For production deployments, always use Option 1 or 2 above to provide your own secure API keys.
+### No keys
+There are no built-in default keys. If neither option is used, the key list is empty and CloudFront rejects every `/styles/*` request (401 without a key, 403 `Invalid API key` with one).
 
 ### Test API Authentication
 ```bash
@@ -306,8 +263,9 @@ npm run test:coverage
 # Test with custom API keys and image tags
 cdk deploy --context apiKeys='["test-key"]' --context imageTagsJson='{"weather-proxy":"test-v1.0.0"}'
 
-# Force re-download of MBTiles from S3 (useful when updating tile data)
-cdk deploy --context envType=dev-test --context forceDownload=true
+# Force re-download of MBTiles from S3 (useful when updating tile data): set FORCE_DOWNLOAD=true on the
+# tile-downloader container and restart the tileserver service. The monthly LINZ update does this,
+# see docs/LINZ_TILES_UPDATE.md
 
 # GitHub Actions deployment uses TILESERVER_API_KEYS secret and imageTagsJson automatically
 ```

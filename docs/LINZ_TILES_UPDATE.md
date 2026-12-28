@@ -34,7 +34,8 @@ The workflow automatically uses existing secrets:
 3. **Uploads** to S3:
    - `linz-vector-tiles.pmtiles` → CloudTAK assets bucket (`public/` prefix)
    - `linz-vector-tiles.mbtiles` → BaseInfra artifacts bucket
-4. **Builds offline packs** from the converted archive and uploads them to the CloudTAK assets bucket (`public/` prefix), see [Offline Packs](#offline-packs)
+4. **Restarts the tileserver** so it loads the new file: on the demo job the workflow registers a new task definition with `FORCE_DOWNLOAD=true` on the `tile-downloader` container and forces a new deployment of the `tileserver-gl` service. The init container then replaces the mbtiles file on EFS
+5. **Builds offline packs** from the converted archive and uploads them to the CloudTAK assets bucket (`public/` prefix), see [Offline Packs](#offline-packs)
 
 ## Offline Packs
 After the national archive is uploaded, the workflow cuts it into one PMTiles pack per island and per region and uploads them next to it as `public/linz-vector-<id>.pmtiles`. They appear in CloudTAK as Hosted Tilesets, and an admin can attach them to the LINZ basemap as offline packs.
@@ -73,11 +74,9 @@ The LINZ Topo50 raster tiles (one file per region) and the marine charts are bui
 
 ## Production Safety
 
-- Production job only runs if:
-  - `vars.PROD_DEPLOYED == 'true'` (GitHub org/repo variable)
-  - `tileserver-gl.enabled = true` in `cdk.json`
-- Runs after successful demo update
-- Uses the same enabled check pattern as build/deploy workflows
+- The production job needs the demo job (`needs: update-demo-tiles`) and only runs if `vars.PROD_DEPLOYED == 'true'` (GitHub org/repo variable)
+- Its steps are skipped unless `tileserver-gl.enabled` is true for `prod` in `cdk.json` (read with `jq`)
+- The prod job does the same upload, tileserver restart and pack build as the demo job
 
 ### Setting PROD_DEPLOYED Variable
 
@@ -89,9 +88,9 @@ The LINZ Topo50 raster tiles (one file per region) and the marine charts are bui
 
 ## S3 Bucket Discovery
 
-Buckets are automatically discovered from CloudFormation stack outputs:
-- **Assets Bucket**: `TAK-{STACK_NAME}-CloudTAK` → `AssetsBucketNameOutput`
-- **Artifacts Bucket**: `TAK-{STACK_NAME}-BaseInfra` → `ArtifactsBucketNameOutput`
+The workflow derives bucket names from the stack name, the region and the account id (it does not read stack outputs). `{stack}` is the `DEMO_STACK_NAME` / `PROD_STACK_NAME` variable in lower case:
+- **Assets Bucket**: `tak-{stack}-cloudtak-{region}-{account}-assets`
+- **Artifacts Bucket**: `tak-{stack}-baseinfra-{region}-{account}-artifacts`
 
 ## Manual Execution
 

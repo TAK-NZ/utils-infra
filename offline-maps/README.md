@@ -38,10 +38,9 @@ Generates large, downloadable offline map files for NZ:
 All three are built manually, roughly once a year, and all three end up
 available for download via the TAK Team Manager portal (users grab the
 mbtiles for their region/area of interest, or the national vector basemap,
-and sideload it into ATAK). The vector basemap additionally lands in the
-artifacts bucket because that's what the live `tileserver-gl` service reads
-from — it rides along on the same instance because it needs the same LINZ
-API key and has no meaningful reason to be a separate build mechanism.
+and sideload it into ATAK). The vector basemap is built on the same instance
+because it needs the same LINZ API key and has no meaningful reason to be a
+separate build mechanism. It does not go to the artifacts bucket (see above).
 
 ## Why this doesn't run in GitHub Actions
 

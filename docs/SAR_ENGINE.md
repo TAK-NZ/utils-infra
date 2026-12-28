@@ -32,12 +32,12 @@ No new bucket: the data lives under the `sar-engine/` prefix of the environment'
 functions are granted access to that prefix only (the HTTP function read-only, the refresh function write access to
 `osm/` and the pointer file only, never the land cover raster).
 
-The feature is **off by default** (`sarEngine.enabled: false` in `cdk.json`). With it off, the synthesized template is
+The feature is **on** in both `dev-test` and `prod` (`sarEngine.enabled: true` in `cdk.json`). With `enabled` set to `false`, the synthesized template is
 identical to one without the section.
 
-## Enabling it, step by step
+## Setting it up, step by step
 
-Do these in order for each environment (dev-test and prod have separate buckets and need their own upload).
+Do these in order for each new environment (dev-test and prod have separate buckets and need their own upload).
 
 ### 1. Put the API key in the config bucket
 
@@ -67,15 +67,16 @@ aws s3 cp data/lcdb_2023_30m.tif s3://<artifacts-bucket>/sar-engine/lcdb_2023_30
 The bucket name is the `AppImagesBucket` export of the BaseInfra stack. After deployment the exact location is also the
 `SarEngineDataLocation` stack output.
 
-### 3. Deploy with the feature on
+### 3. Deploy
 
-Set `sarEngine.enabled` to `true` for the environment in `cdk.json` and merge. The build workflow
-(`demo-build.yml` / `production-build.yml`) then builds `sar-engine/Dockerfile.lambda`, pushes
+Make sure `sarEngine.enabled` is `true` for the environment in `cdk.json` (it is for `dev-test` and `prod`). The build workflow
+(`demo-build.yml` / `production-build.yml`) builds `sar-engine/Dockerfile.lambda`, pushes
 `utils-sar-engine-<imageTag>-<hash>` to the shared ECR repository, and passes the tag to the deploy step as
 `imageTagsJson["sar-engine"]`. The hash covers only the files the image copies (`Dockerfile.lambda`, `.dockerignore`,
 `nz/` and `app/pipeline/`), so any change to the engine code gives a new tag and a change to its docs does not. Bump
-`sarEngine.imageTag` when you want the label to say something. `demo-build.yml` starts on a push to `main` that touches
-`sar-engine/**`.
+`sarEngine.imageTag` when you want the label to say something. On a push to `main`
+(except doc-only changes), `demo-deploy.yml` calls `demo-build.yml`, which builds a new image when the hash changes, and then deploys it.
+`production-deploy.yml` does the same for a `v*` tag.
 
 A manual deploy (no workflow) builds the image itself from the same folder, like the other containers:
 ```
@@ -366,11 +367,11 @@ disclaimers say the model is not validated; both need a reviewed code change, no
   noncurrent versions under `sar-engine/` is added to the bucket in base-infra.
 - **Upgrading the engine by hand (dev-test):** change the code in `sar-engine/`, commit it, and deploy with
   `usePreBuiltImages=false` (step 3). Nothing needs pushing or pinning.
-- **Upgrading the engine through the workflows:** merge a change under `sar-engine/`. `demo-build.yml` builds a new image
+- **Upgrading the engine through the workflows:** merge a change under `sar-engine/`. `demo-deploy.yml` calls `demo-build.yml`, which builds a new image
   whenever the hash of the files the image copies changes (bump `sarEngine.imageTag` as well, to keep the label meaningful),
-  then `demo-deploy.yml` deploys it. Production builds on a `v*` tag. An engine change reaches production with the next
+  and deploys it. Production builds on a `v*` tag (`production-deploy.yml`). An engine change reaches production with the next
   release, because the engine is part of this repository. To ship a new engine version, in this order:
-  1. Merge the change, and let `demo-build.yml` / `demo-deploy.yml` build, push and deploy the image.
+  1. Merge the change, and let `demo-deploy.yml` (which calls `demo-build.yml`) build, push and deploy the image.
   2. Check with the `/sar/tarr` and `/sar/travel-time` requests from step 6.
   3. Then roll out the CloudTAK relay and the plugin. They need the new engine first: an older engine answers 404 on
      `/tarr`, which the relay reports as "SAR service unavailable".
