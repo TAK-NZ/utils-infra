@@ -30,12 +30,12 @@ Weather radar proxy service providing access to real-time radar data from multip
 - **Documentation**: [Weather Proxy API](docs/WEATHER_PROXY.md)
 
 ### ais-proxy
-AISHub-compatible proxy service providing access to real-time AIS vessel data from AISStream with enhanced Class B vessel name lookup. Also supports AIS data uploads from receivers.
+AISHub-compatible proxy service providing access to real-time AIS vessel data from Open Waters, enriched by Marinesia, with enhanced Class B vessel name lookup. Also supports AIS data uploads from receivers.
 
 - **Path**: `/ais-proxy/*`
 - **Upload Path**: `/ais-proxy/jsonais/{api_key}`
 - **Health Check**: `/ais-proxy/health`
-- **Data Sources**: AISStream WebSocket + AIS receiver uploads
+- **Data Sources**: Open Waters WebSocket and REST + Marinesia + AIS receiver uploads
 - **Upload Format**: jsonais (compatible with aprs.fi)
 - **Documentation**: [AIS Proxy API](docs/AIS_PROXY.md)
 
