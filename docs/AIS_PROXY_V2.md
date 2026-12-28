@@ -60,8 +60,7 @@ Returns vessel data with enhanced information and metadata.
       "category": "vessel",
       "nameSource": "ais",
       "providers": ["openwaters"],
-      "lastProvider": "openwaters",
-      "enrichedData": null
+      "lastProvider": "openwaters"
     }
   ],
   "metadata": {
@@ -100,6 +99,8 @@ Returns vessel data with enhanced information and metadata.
 
 Enhanced health check with detailed statistics.
 
+Query parameter `window` (minutes, 1 to 360, default 60) sets the period for `providerStats`.
+
 **Response:**
 ```json
 {
@@ -110,6 +111,7 @@ Enhanced health check with detailed statistics.
     "total": 150,
     "classA": 120,
     "classB": 25,
+    "navigationAids": 0,
     "other": 5
   },
   "dataFreshness": {
@@ -126,12 +128,60 @@ Enhanced health check with detailed statistics.
   },
   "websocket": {
     "connected": true,
-    "reconnectAttempts": 0
+    "reconnectAttempts": 0,
+    "providers": {
+      "openwaters": {
+        "state": "connected",
+        "connected": true,
+        "reconnectAttempts": 0,
+        "connectedSince": "2025-01-02T20:33:00.000Z",
+        "lastCloseCode": null,
+        "lastCloseReason": null,
+        "lastError": null,
+        "authFailures": 0,
+        "nextRetryAt": null
+      }
+    }
+  },
+  "providerStats": {
+    "openwaters": {
+      "messagesTotal": 120000,
+      "messagesPerMinute": 33.3,
+      "messagesByType": { "PositionReport": 90000 },
+      "uniqueVessels": 140,
+      "exclusiveVessels": 140,
+      "namedVessels": 120,
+      "positionUpdatesAccepted": 119000,
+      "positionUpdatesStale": 0,
+      "lastMessageAt": "2025-01-02T21:33:15.000Z",
+      "windowMinutes": 60
+    }
+  },
+  "vesselTtlMinutes": 60,
+  "openWatersVessels": {
+    "enabled": true,
+    "cachedVessels": 300,
+    "lastPoll": "2025-01-02T21:33:00.000Z",
+    "lastError": null,
+    "pollInterval": 60000
+  },
+  "marinesia": {
+    "enabled": true,
+    "cachedVessels": 80,
+    "lastPoll": "2025-01-02T21:33:00.000Z",
+    "pollInterval": 60000
+  },
+  "staticIdentity": {
+    "storedVessels": 2500
+  },
+  "uploadClients": {
+    "totalClients": 2,
+    "activeClients24h": 1
   },
   "timestamp": "2025-01-02T21:33:16.000Z"
 }
 ```
-
+`providerStats` has one entry per source that delivered data (`openwaters`, and `upload` for client uploads). `marinesia.enabled` is `false` without a Marinesia key.
 ## Enhanced Fields
 
 The v2 API includes additional fields not available in the AISHub-compatible v1 API:
@@ -145,10 +195,9 @@ The v2 API includes additional fields not available in the AISHub-compatible v1 
 - `messageType` - Type of AIS message received
 - `valid` - Message validity flag
 - `lastUpdate` - When this vessel was last updated in our cache
-- `nameSource` - Source of vessel name: `"ais"` (from AIS static data), `"ais-metadata"` (provider `ShipName` on position reports), `"openwaters"` (Open Waters `/v1/vessels`), `"marinesia"`/`"lookup"` (from external API), `"identity-cache"` (previously learned), or `null` (no name)
+- `nameSource` - Source of vessel name: `"ais"` (from AIS static data), `"ais-metadata"` (provider `ShipName` on position reports), `"openwaters"` (Open Waters `/v1/vessels`), `"marinesia"` (Marinesia), `"identity-cache"` (previously learned), or `null` (no name)
 - `providers` - Sources that have delivered this vessel: `"openwaters"`, `"upload"`
 - `lastProvider` - Source of the most recent accepted update
-- `enrichedData` - Additional data from external lookup (only present when `nameSource` is `"lookup"`)
 
 ### Structured Data
 - `dimensions` - Vessel dimensions as an object instead of separate A/B/C/D fields
@@ -179,34 +228,7 @@ The API tracks and reports different maritime objects:
 
 ### Vessels
 - **Class A** - Commercial vessels with full AIS transponders (includes vessel names)
-- **Class B** - Smaller vessels with simplified AIS transponders (names and additional data looked up via external API when missing)
-
-### Enhanced Lookup Data
-
-When vessel data is enriched via external lookup (`nameSource: "lookup"`), additional fields are available:
-
-```json
-{
-  "mmsi": 512011206,
-  "name": "IKA MA",
-  "type": 70,
-  "nameSource": "lookup",
-  "enrichedData": {
-    "country": "New Zealand",
-    "grossTonnage": 1250,
-    "deadweight": 2000,
-    "yearBuilt": 2010,
-    "typeText": "Cargo ship"
-  }
-}
-```
-
-**Enriched Fields:**
-- `country` - Vessel flag state
-- `grossTonnage` - Gross tonnage (GT)
-- `deadweight` - Deadweight tonnage (DWT)
-- `yearBuilt` - Year of construction
-- `typeText` - Human-readable vessel type
+- **Class B** - Smaller vessels with simplified AIS transponders (names, types and dimensions filled from Open Waters, Marinesia and the identity store when missing, see [NAME_LOOKUP.md](NAME_LOOKUP.md))
 
 ### Navigation Aids
 - **Lighthouses** - Fixed navigation beacons
