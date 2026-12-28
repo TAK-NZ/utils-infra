@@ -1,7 +1,7 @@
 {
   "name": "ais-proxy",
   "version": "1.0.0",
-  "description": "AISHub-compatible proxy for AISStream data with API key management",
+  "description": "AISHub-compatible proxy for Open Waters AIS data with API key management",
   "main": "server.js",
   "type": "module",
   "scripts": {
@@ -16,7 +16,6 @@
   "keywords": [
     "ais",
     "proxy",
-    "aisstream",
     "aishub",
     "etl"
   ],

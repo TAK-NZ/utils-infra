@@ -59,7 +59,7 @@ Returns vessel data with enhanced information and metadata.
       "lastUpdate": "2025-01-02T21:33:15.123Z",
       "category": "vessel",
       "nameSource": "ais",
-      "providers": ["aisstream", "openwaters"],
+      "providers": ["openwaters"],
       "lastProvider": "openwaters",
       "enrichedData": null
     }
@@ -118,7 +118,8 @@ Enhanced health check with detailed statistics.
   },
   "configuration": {
     "userKeysConfigured": 5,
-    "aisstreamKeyConfigured": true,
+    "aisProviders": ["openwaters"],
+    "aisProviderKeysConfigured": { "openwaters": true },
     "publicMode": false,
     "configBucket": true,
     "debugMode": false
@@ -145,7 +146,7 @@ The v2 API includes additional fields not available in the AISHub-compatible v1 
 - `valid` - Message validity flag
 - `lastUpdate` - When this vessel was last updated in our cache
 - `nameSource` - Source of vessel name: `"ais"` (from AIS static data), `"ais-metadata"` (provider `ShipName` on position reports), `"openwaters"` (Open Waters `/v1/vessels`), `"marinesia"`/`"lookup"` (from external API), `"identity-cache"` (previously learned), or `null` (no name)
-- `providers` - Sources that have delivered this vessel: `"aisstream"`, `"openwaters"`, `"upload"`
+- `providers` - Sources that have delivered this vessel: `"openwaters"`, `"upload"`
 - `lastProvider` - Source of the most recent accepted update
 - `enrichedData` - Additional data from external lookup (only present when `nameSource` is `"lookup"`)
 
