@@ -38,6 +38,11 @@ All endpoints except `/health` require an API key parameter:
 - **URL**: `/styles/linz-topo/style.json?api=your-key`
 - **Tiles**: `/styles/linz-topo/{z}/{x}/{y}.png?api=your-key`
 
+### LINZ Marine Charts
+- **Style ID**: `linz-marine`
+- **URL**: `/styles/linz-marine/style.json?api=your-key`
+- **Tiles**: `/styles/linz-marine/{z}/{x}/{y}.png?api=your-key`
+
 ## Health Check
 
 ```
@@ -56,11 +61,16 @@ The service uses LINZ Basemaps API for tile data and requires API key authentica
 
 **Excluded Files** (no authentication required):
 - `/styles/topolite/12/4036/2564.png`
-- `/styles/linz-topo/12/4036/2564.png` 
+- `/styles/topolite/2/2/2.png`
+- `/styles/linz-topo/12/4036/2564.png`
 - `/styles/topographic/12/4036/2564.png`
+- `/styles/topographic/2/2/2.png`
 - `/styles/nationalmap/12/4036/2564.png`
+- `/styles/linz-marine/12/4036/2564.png`
 
-**Configuration**: API keys managed via CDK context or defaults
+The list is `excludedFiles` in `lib/constructs/cloudfront.ts`.
+
+**Configuration**: API keys come from the `apiKeys` CDK context (the `TILESERVER_API_KEYS` GitHub secret in CI). There are no default keys: with none set, every `/styles/*` request outside the excluded files is rejected.
 
 ### Backend API Configuration (S3)
 
@@ -101,19 +111,13 @@ curl https://tiles.example.com/health
 ## Error Responses
 
 ### Missing API Key
-```json
-{
-  "error": "API key required"
-}
-```
+Plain text body `API key required for styles access`.
+
 **Status**: 401 Unauthorized
 
 ### Invalid API Key
-```json
-{
-  "error": "Invalid API key"
-}
-```
+Plain text body `Invalid API key`.
+
 **Status**: 403 Forbidden
 
 ## Map Bounds
