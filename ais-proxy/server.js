@@ -139,7 +139,7 @@ async function loadApiKeys() {
   
   if (!CONFIG_BUCKET) {
     console.warn('CONFIG_BUCKET not set, using public mode');
-    const config = { aisstream: {}, users: {}, _publicMode: true };
+    const config = { users: {}, _publicMode: true };
     setCachedConfig(config);
     return config;
   }
@@ -158,23 +158,26 @@ async function loadApiKeys() {
     return keys;
   } catch (error) {
     console.error('Failed to load API keys from S3:', sanitizeLogInput(error.message || ''));
-    const config = { aisstream: {}, users: {}, _publicMode: true };
+    const config = { users: {}, _publicMode: true };
     setCachedConfig(config);
     return config;
   }
 }
 
-// Upstream AIS data providers. Both speak the aisstream.io WebSocket protocol,
-// so only the URL and the config section holding the key differ.
+// Upstream AIS data providers. Open Waters speaks the aisstream.io WebSocket protocol (the message format that
+// processAISMessage reads), so a provider only needs its URL and the config section holding its key.
 const AIS_PROVIDERS = {
-  aisstream: { name: 'AISStream', url: 'wss://stream.aisstream.io/v0/stream' },
   openwaters: { name: 'Open Waters', url: 'wss://ais.openwaters.io/v0/stream' }
 };
-const DEFAULT_AIS_PROVIDER = 'aisstream';
+const DEFAULT_AIS_PROVIDER = 'openwaters';
+// Providers that no longer exist. A config that still lists one keeps working: it is skipped with one warning.
+const RETIRED_AIS_PROVIDERS = {
+  aisstream: 'AISStream (aisstream.io) has shut down'
+};
 const warnedProviders = new Set();
 
 // Resolve which providers to run from the S3 config. Preferred form is an array,
-// e.g. "aisProviders": ["aisstream", "openwaters"], which runs them side by side.
+// e.g. "aisProviders": ["openwaters"], which runs every listed provider side by side.
 // The older single-value "aisProvider": "openwaters" is still accepted.
 function resolveAISProviderIds(keys) {
   let requested = keys.aisProviders !== undefined && keys.aisProviders !== null && keys.aisProviders !== ''
@@ -191,7 +194,11 @@ function resolveAISProviderIds(keys) {
     const label = sanitizeLogInput(String(candidate));
     if (!warnedProviders.has(label)) {
       warnedProviders.add(label);
-      console.warn(`Unknown AIS provider "${label}" in config, ignoring`);
+      if (typeof candidate === 'string' && Object.prototype.hasOwnProperty.call(RETIRED_AIS_PROVIDERS, candidate)) {
+        console.warn(`AIS provider "${label}" in config is retired (${RETIRED_AIS_PROVIDERS[candidate]}), ignoring: remove it from aisProviders`);
+      } else {
+        console.warn(`Unknown AIS provider "${label}" in config, ignoring`);
+      }
     }
   }
   if (ids.length === 0) return [DEFAULT_AIS_PROVIDER];
@@ -570,7 +577,7 @@ function teardownConnection(rec, closeCode, closeReason) {
   }
 }
 
-// Connect one provider's WebSocket (AISStream or Open Waters)
+// Connect one provider's WebSocket (Open Waters)
 async function connectProvider(providerId) {
   const rec = getConnectionRecord(providerId);
   rec.reconnectTimer = null;
@@ -804,7 +811,7 @@ function tagVesselSource(vessel, source, accepted) {
   if (accepted) vessel._lastProvider = source;
 }
 
-// source: upstream provider id ("aisstream", "openwaters") or "upload" for client uploads
+// source: upstream provider id ("openwaters") or "upload" for client uploads
 function processAISMessage(message, source = 'unknown') {
   try {
     // Validate message structure
@@ -1395,14 +1402,12 @@ app.get('/ais-proxy/health', async (req, res) => {
   try {
     const keys = await loadApiKeys();
     const enabledUserKeys = Object.values(keys.users || {}).filter(k => k.enabled).length;
-    const hasAISStreamKey = !!getProviderKey(keys, 'aisstream');
     
     res.json({ 
       status: 'ok', 
       vessels: vesselCache.size,
       uptime: process.uptime(),
       user_keys_configured: enabledUserKeys,
-      aisstream_key_configured: hasAISStreamKey,
       ais_providers: resolveAISProviderIds(keys),
       ais_providers_connected: Array.from(providerConnections.values()).filter(r => r.ws?.readyState === 1).map(r => r.id),
       ais_provider_keys_configured: resolveAISProviderIds(keys).every(id => !!getProviderKey(keys, id)),
@@ -1477,7 +1482,7 @@ app.post('/ais-proxy/jsonais/:apiKey', async (req, res) => {
         const msgStr = JSON.stringify(message);
         console.log(`🔍 Message from ${clientId}: size=${msgStr.length}, hasProtocol=${!!message.protocol}, hasMsgs=${!!message.msgs}, msgsLength=${message.msgs?.length || 0}`);
         
-        // Convert jsonais format to AISStream-like format
+        // Convert jsonais format to the aisstream.io message format that processAISMessage reads
         const aisMessage = convertJsonaisToAIS(message);
         if (aisMessage) {
           console.log(`📡 JSONAIS upload from ${clientId}: MMSI ${aisMessage.MetaData.MMSI}, pos ${aisMessage.MetaData.latitude},${aisMessage.MetaData.longitude}`);
@@ -1550,7 +1555,7 @@ app.post('/ais-proxy/jsonais/:apiKey', async (req, res) => {
   }
 });
 
-// Convert JSONAIS protocol format to AISStream-compatible format
+// Convert JSONAIS protocol format to the aisstream.io message format that processAISMessage reads
 function convertJsonaisToAIS(jsonaisMessage) {
   try {
     // Handle truncated AIS-catcher messages (common pattern: cut off at "setting":"N/A)
@@ -1875,7 +1880,6 @@ app.get('/ais-proxy/v2/health', async (req, res) => {
   try {
     const keys = await loadApiKeys();
     const enabledUserKeys = Object.values(keys.users || {}).filter(k => k.enabled).length;
-    const hasAISStreamKey = !!getProviderKey(keys, 'aisstream');
     
     // Calculate vessel statistics
     let classA = 0, classB = 0, navigationAids = 0, other = 0;
@@ -1910,7 +1914,6 @@ app.get('/ais-proxy/v2/health', async (req, res) => {
       },
       configuration: {
         userKeysConfigured: enabledUserKeys,
-        aisstreamKeyConfigured: hasAISStreamKey,
         aisProviders: resolveAISProviderIds(keys),
         aisProviderKeysConfigured: Object.fromEntries(resolveAISProviderIds(keys).map(id => [id, !!getProviderKey(keys, id)])),
         publicMode: !!keys._publicMode,
