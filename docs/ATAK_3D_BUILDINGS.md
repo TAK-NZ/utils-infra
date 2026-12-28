@@ -1,4 +1,4 @@
-# ATAK 3D Buildings — `buildings-proxy` Implementation Guide
+# ATAK 3D Buildings — Investigation and Design Record
 
 > **Delivery status (current).** The vector basemap is delivered **only as a sideloaded
 > `.mbtiles`** (Path A), installed via the TAK Server **Device Profile** map-source flow
@@ -9,6 +9,13 @@
 > than sideloaded mbtiles, and Device Profile is the only delivery mechanism in use. The
 > sections below that describe the streamed/serve path and Mission Package delivery are kept
 > as the historical investigation record, not current practice.
+>
+> The `buildings-proxy` service in §§3–6 was never built (§11 says not to). The `cdk.json`
+> `mbtilesMulti` entries and the `tileserver-gl/config.json` `data` section that §11 and the file
+> table at the end describe were removed with the streamed path: `cdk.json` lists only
+> `nz_nationalmap_emergency.mbtiles` and `linz-vector-tiles.mbtiles`, and the two built `nz-omt*.mbtiles`
+> files live only in the map-downloads bucket under `vector/` (see `offline-maps/README.md`). The
+> `tileserver-helper/maps-package/` folder is gone as well.
 
 ---
 
