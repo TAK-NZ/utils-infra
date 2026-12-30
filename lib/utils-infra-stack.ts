@@ -205,12 +205,12 @@ export class UtilsInfraStack extends cdk.Stack {
 
     // Grant S3 access to config bucket for API keys
     const configBucketArn = Fn.importValue(createBaseImportValue(stackNameComponent, BASE_EXPORT_NAMES.ENV_CONFIG_BUCKET));
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['s3:GetObject'],
       resources: [`${configBucketArn}/*`],
     }));
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['s3:ListBucket'],
       resources: [configBucketArn],
@@ -218,7 +218,7 @@ export class UtilsInfraStack extends cdk.Stack {
 
     // Grant KMS decrypt permissions for S3 bucket
     const kmsKeyArn = Fn.importValue(createBaseImportValue(stackNameComponent, BASE_EXPORT_NAMES.KMS_KEY));
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['kms:Decrypt'],
       resources: [kmsKeyArn],
@@ -227,7 +227,7 @@ export class UtilsInfraStack extends cdk.Stack {
     // S3 permissions already granted above for config bucket access
 
     // Add EFS permissions for task role (needed for ais-proxy and tileserver-gl)
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: [
         'elasticfilesystem:ClientMount',
@@ -246,12 +246,12 @@ export class UtilsInfraStack extends cdk.Stack {
     // Add S3 permissions for MBTiles download (tileserver-gl)
     const artifactsBucketName = Fn.importValue(createBaseImportValue(stackNameComponent, BASE_EXPORT_NAMES.ARTIFACTS_BUCKET));
     const artifactsBucketArn = `arn:aws:s3:::${cdk.Token.asString(artifactsBucketName)}`;
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['s3:GetObject'],
       resources: [`${artifactsBucketArn}/*`]
     }));
-    taskRole.addToPolicy(new iam.PolicyStatement({
+    taskRole.addToPrincipalPolicy(new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: ['s3:ListBucket'],
       resources: [artifactsBucketArn]

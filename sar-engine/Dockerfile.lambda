@@ -3,7 +3,7 @@
 # Data (LCDB raster, OSM FlatGeobuf) is NOT in the image: set SAR_DATA_DIR to a local path or /vsis3/bucket/prefix.
 # API keys: SAR_CONFIG_BUCKET + SAR_CONFIG_KEY name a JSON file of keys (see nz/api_keys.py), or set SAR_API_KEY (16+
 # characters) for local use. With no valid key only /health answers.
-FROM public.ecr.aws/lambda/python:3.12
+FROM public.ecr.aws/lambda/python:3.15
 
 # The base image is minimal Amazon Linux; the GDAL inside the rasterio and pyogrio wheels needs libexpat.
 RUN dnf install -y expat && dnf clean all

@@ -23,7 +23,7 @@ export class EdgeAuth extends Construct {
 
     this.function = new lambda.Function(this, 'EdgeAuthFunction', {
       functionName: `tileserver-edge-auth-${Date.now()}`,
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       timeout: Duration.seconds(5),
       memorySize: 128,
