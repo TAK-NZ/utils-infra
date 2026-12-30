@@ -281,16 +281,18 @@ Environment variables:
 The CDK stack entry in `cdk.json`:
 ```json
 "display-proxy": {
-  "enabled": true,
+  "enabled": false,
   "hostname": "display",
   "healthCheckPath": "/health",
   "port": 3000,
   "cpu": 256,
   "memory": 512,
   "priority": 6,
-  "imageTag": "v1.0.0"
+  "imageTag": "v1.4.3"
 }
 ```
+
+It is disabled in both `dev-test` and `prod`. Set `enabled` to `true` to deploy it. Removing a deployed service needs its resources listed in `.github/accepted-deletes.txt`.
 
 ## Refresh Behaviour
 

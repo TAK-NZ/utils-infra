@@ -32,7 +32,7 @@ This doc covers what TAK.NZ does with those fields once they exist.
 
 `ais-proxy` already does everything this needs structurally:
 
-- Ingests live NZ-waters AIS data (AISStream WebSocket + Marinesia
+- Ingests live NZ-waters AIS data (Open Waters WebSocket + Marinesia
   enrichment), keyed by MMSI, refreshed continuously.
 - Already validates MMSIs against ITU-assigned Maritime Identification
   Digits (`isValidMMSI()`) — free validation of whatever MMSIs Abletech

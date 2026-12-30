@@ -1,5 +1,8 @@
 # Multi-Tenant Per-Key Configuration
 
+> **Status: design only, not implemented.** The server reads one flat config (`config.displays` is not read). Everything below describes a possible change, not current behaviour.
+
+
 This document describes how to expand the display-proxy to support multiple independent configurations, each tied to a separate API key. Each key can have its own CloudTAK instance, token, layers, filters, styles, overlays, and view loop.
 
 ## Current Architecture
