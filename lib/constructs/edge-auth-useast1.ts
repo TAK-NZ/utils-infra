@@ -25,7 +25,7 @@ export class EdgeAuthUsEast1 extends Construct {
     // Create Lambda function in us-east-1 for Lambda@Edge
     this.function = new lambda.Function(this, 'Function', {
       functionName: `tileserver-styles-auth-${Date.now()}`,
-      runtime: lambda.Runtime.NODEJS_20_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       handler: 'index.handler',
       timeout: Duration.seconds(5),
       memorySize: 128,

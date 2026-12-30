@@ -134,7 +134,7 @@ TAK client -> CloudFront (API key check, tile cache) -> ALB (host header rule) -
 | `timeoutSeconds` | Function timeout (30). Must stay below the 60 s ALB idle timeout |
 | `reservedConcurrency` | Optional cap on parallel executions, to limit how hard a burst of uncached tiles hits the LINZ API |
 
-The image is built from `terrain-proxy/Dockerfile` (Lambda Node.js 24 base image). With `usePreBuiltImages=true` (CI, prod) the build workflows push it to ECR and pass the tag in `imageTagsJson["terrain-proxy"]`. With `usePreBuiltImages=false` the deploy builds it; use `BUILDX_NO_DEFAULT_ATTESTATIONS=1`, because Lambda rejects images with attestation manifests.
+The image is built from `terrain-proxy/Dockerfile` (Lambda Node.js 26 base image). With `usePreBuiltImages=true` (CI, prod) the build workflows push it to ECR and pass the tag in `imageTagsJson["terrain-proxy"]`. With `usePreBuiltImages=false` the deploy builds it; use `BUILDX_NO_DEFAULT_ATTESTATIONS=1`, because Lambda rejects images with attestation manifests.
 
 Do not also list `terrain-proxy` under `containers`: the stack refuses to synthesize with both.
 

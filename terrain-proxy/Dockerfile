@@ -2,7 +2,7 @@
 # The CI build workflows and the CDK deploy build it for linux/arm64 (Graviton). Lambda rejects images with attestation manifests,
 # so build with: docker build --platform linux/arm64 --provenance=false --sbom=false -t terrain-proxy ./terrain-proxy
 # To run the Express server directly instead (local development), use: node server.js
-FROM public.ecr.aws/lambda/nodejs:24
+FROM public.ecr.aws/lambda/nodejs:26
 
 COPY package.json package-lock.json ${LAMBDA_TASK_ROOT}/
 RUN npm ci --omit=dev
