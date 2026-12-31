@@ -288,7 +288,7 @@ The CDK stack entry in `cdk.json`:
   "cpu": 256,
   "memory": 512,
   "priority": 6,
-  "imageTag": "v1.4.3"
+  "imageTag": "v1.4.4"
 }
 ```
 
